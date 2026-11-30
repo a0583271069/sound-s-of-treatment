@@ -40,7 +40,7 @@ select, input { background:var(--surface); border:1px solid var(--line); border-
 </head>
 <body>
 <main>
-  <h1>תמונות והשוואה <small style="font-weight:400;color:var(--muted);font-size:12px">גרסה 30/11/2026 16:10</small></h1>
+  <h1>תמונות והשוואה <small style="font-weight:400;color:var(--muted);font-size:12px">גרסה 30/11/2026 16:30</small></h1>
   <p class="note">התמונות נטענות מהדרייב שלך דרך הסקריפט, ומוצגות רק בדפדפן הזה. הניתוח רץ על המכשיר, שום תמונה לא נשלחת לשום שירות אחר.</p>
   <div class="row" id="cfgRow" hidden>
     <input id="cfgUrl" placeholder="כתובת הסקריפט" size="40"><input id="cfgPw" type="password" placeholder="סיסמה"><button id="cfgSave" type="button">שמור</button>
@@ -408,6 +408,15 @@ function paint(cv, im, lm, view0, isMain) {
     if (on.axis) {
       const pts = (side ? [headTop, L(sideIdx[4]), L(sideIdx[3]), L(sideIdx[2]), L(sideIdx[1]), L(sideIdx[0]), floor] : [headTop, eyeM, sh, sternum, navel, hp, kn, an, floor]).filter((q) => good(q));
       g.strokeStyle = col.axis; g.lineWidth = lw; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.stroke(); pts.forEach((q) => dot(q, col.axis));
+    }
+    if (on.axis) {
+      const bot = side ? L(sideIdx[0]) : an, top = headTop;
+      if (good(top, bot)) {
+        const dg = (Math.atan2((top.x - bot.x) * (side ? facing : 1), bot.y - top.y) * 180) / Math.PI;
+        out.push('<b>זווית הציר (ראש–קרסול) מהאנך</b> ' + dg.toFixed(1) + '° (' + (side ? 'חיובי = קדימה' : 'חיובי = ימינה בתמונה') + ')');
+        g.strokeStyle = col.axis; g.lineWidth = lw; g.setLineDash([lw * 2, lw * 2]); g.beginPath(); g.moveTo(top.x, top.y); g.lineTo(bot.x, bot.y); g.stroke(); g.setLineDash([]);
+        label(dg.toFixed(1) + '° מהאנך', top.x + lw * 8, top.y + lw * 6, col.axis, false);
+      }
     }
     if (on.plumb) { g.strokeStyle = col.plumb; g.lineWidth = lw; g.setLineDash([lw * 4, lw * 3]); g.beginPath(); g.moveTo(px, 0); g.lineTo(px, H); g.stroke(); g.setLineDash([]); }
     const NAME = { eyes: 'עיניים', shoulders: 'כתפיים', elbows: 'קצות אצבעות', hips: 'אגן', knees: 'ברכיים', ankles: 'קרסוליים' };
