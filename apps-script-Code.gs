@@ -83,6 +83,7 @@ function photoFile_(file) {
     }
   }
   if (!f) { var all = DriveApp.getFilesByName(base); if (all.hasNext()) f = all.next(); }
+  if (!f) { try { var q = DriveApp.searchFiles("title = '" + base + "' and trashed = false"); if (q.hasNext()) f = q.next(); } catch (e) {} }
   if (f) cache.put(key, f.getId(), 21600);
   return f;
 }
