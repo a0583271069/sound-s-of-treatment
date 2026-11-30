@@ -40,7 +40,7 @@ select, input { background:var(--surface); border:1px solid var(--line); border-
 </head>
 <body>
 <main>
-  <h1>תמונות והשוואה <small style="font-weight:400;color:var(--muted);font-size:12px">גרסה 24/11/2026 16:00</small></h1>
+  <h1>תמונות והשוואה <small style="font-weight:400;color:var(--muted);font-size:12px">גרסה 30/11/2026 16:10</small></h1>
   <p class="note">התמונות נטענות מהדרייב שלך דרך הסקריפט, ומוצגות רק בדפדפן הזה. הניתוח רץ על המכשיר, שום תמונה לא נשלחת לשום שירות אחר.</p>
   <div class="row" id="cfgRow" hidden>
     <input id="cfgUrl" placeholder="כתובת הסקריפט" size="40"><input id="cfgPw" type="password" placeholder="סיסמה"><button id="cfgSave" type="button">שמור</button>
@@ -86,7 +86,7 @@ select, input { background:var(--surface); border:1px solid var(--line); border-
 </main>
 
 <script type="module">
-import { PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import { PoseLandmarker, HandLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const $ = (id) => document.getElementById(id);
 const CFG = 'clinic-settings-v1';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -248,6 +248,7 @@ async function cmpDetect(gen) {
       if (!poseCache[c.path]) {
         const res = m.detect(small(c.im));
         poseCache[c.path] = res.landmarks && res.landmarks[0] ? fixEar(res.landmarks[0].map((q) => ({ x: q.x * c.im.naturalWidth, y: q.y * c.im.naturalHeight, v: q.visibility }))) : null;
+        if (poseCache[c.path]) poseCache[c.path] = await refineHands(c.im, poseCache[c.path]);
       }
       c.lm = poseCache[c.path]; paintCell(c);
     }
@@ -303,6 +304,7 @@ async function run() {
     const m = await ensureModel();
     const res = m.detect(cv);
     lm = res.landmarks && res.landmarks[0] ? fixEar(res.landmarks[0].map((p) => ({ x: p.x * cv.width, y: p.y * cv.height, v: p.visibility }))) : null;
+    if (lm) lm = await refineHands(img, lm);
     $('pnote').textContent = lm ? '' : 'לא זוהה גוף בתמונה. אפשר לצלם מרחוק יותר, עם כל הגוף בפריים.';
   } catch (e) { $('pnote').textContent = 'המודל לא נטען (אין אינטרנט?). התמונה מוצגת, אפשר לסמן ידנית.'; }
   render();
@@ -328,6 +330,39 @@ function fixEar(arr) {
     if (side) { const dir = Math.sign(arr[e].x - arr[0].x) || 1; arr[e].x += dir * 0.62 * d; arr[e].y += 0.10 * d; }
     else arr[e].y -= 0.28 * d;
   });
+  return arr;
+}
+// ---- fingertips: the pose model's hand points sit at the knuckles; a hand model run on a crop around each wrist gives the real fingertip ----
+let handLm = null, handP = null;
+function ensureHand() { return handP || (handP = (async () => {
+  const fs = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const mk = (delegate) => HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate }, runningMode: 'IMAGE', numHands: 1, minHandDetectionConfidence: 0.2, minHandPresenceConfidence: 0.2 });
+  try { handLm = await mk('GPU'); } catch (e) { handLm = await mk('CPU'); }
+  return handLm;
+})().catch((e) => { handP = null; throw e; })); }
+async function refineHands(src, arr) {
+  if (!arr) return arr;
+  try {
+    const h = await ensureHand();
+    const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+    const sh = mid(arr[11], arr[12]), hp = mid(arr[23], arr[24]);
+    const tl = Math.hypot(sh.x - hp.x, sh.y - hp.y) || 1;
+    [[15, [17, 19, 21], 'refL'], [16, [18, 20, 22], 'refR']].forEach(([w, ids, flag]) => {
+      const pts = [arr[w]].concat(ids.map((i) => arr[i]));
+      const c = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+      const side = Math.min(W, H, Math.max(48, 0.7 * tl));
+      const x0 = Math.max(0, Math.min(W - side, c.x - side / 2)), y0 = Math.max(0, Math.min(H - side, c.y - side / 2));
+      const cx = document.createElement('canvas'); cx.width = cx.height = 256;
+      cx.getContext('2d').drawImage(src, x0, y0, side, side, 0, 0, 256, 256);
+      const r = h.detect(cx), l = r.landmarks && r.landmarks[0];
+      if (!l) return;
+      let best = null; [8, 12, 16, 20].forEach((i) => { if (!best || l[i].y > best.y) best = l[i]; });
+      const tip = { x: x0 + best.x * side, y: y0 + best.y * side, v: 1 }, wr = arr[w];
+      if (Math.hypot(tip.x - wr.x, tip.y - wr.y) > 0.55 * tl || tip.y < wr.y - 0.05 * tl) return; // not plausible: keep the pose model's points
+      const m = mid(wr, tip);
+      arr[ids[1]] = tip; arr[ids[0]] = { x: m.x, y: m.y, v: 1 }; arr[ids[2]] = { x: m.x, y: m.y, v: 1 }; arr[flag] = true;
+    });
+  } catch (e) { /* hand model not available: the pose points stay */ }
   return arr;
 }
 function paint(cv, im, lm, view0, isMain) {
@@ -357,7 +392,7 @@ function paint(cv, im, lm, view0, isMain) {
   if (lm) {
     const view = view0, side = view === 'LEFT' || view === 'RIGHT';
     const tip = (ids) => ids.map((i) => lm[i]).reduce((a, b) => (!a || b.y > a.y ? b : a), null); // lowest fingertip of a hand
-    const tipL = tip([17, 19, 21]), tipR = tip([18, 20, 22]);
+    const tipL = lm.refL ? lm[19] : tip([17, 19, 21]), tipR = lm.refR ? lm[20] : tip([18, 20, 22]);
     const L = (i) => (i === 33 ? tipL : i === 34 ? tipR : lm[i]);
     const sh = mid(L(11), L(12)), hp = mid(L(23), L(24)), kn = mid(L(25), L(26)), an = mid(L(27), L(28));
     const earM = mid(L(7), L(8)), eyeM = view === 'BACK' ? earM : mid(L(2), L(5));
@@ -436,7 +471,7 @@ $('cv').addEventListener('pointerdown', (e) => {
   EDIT.forEach((i) => { const d = Math.hypot(lm[i].x - c.x, lm[i].y - c.y); if (d < bd) { bd = d; best = i; } });
   if (best >= 0) { dragI = best; $('cv').setPointerCapture(e.pointerId); e.preventDefault(); }
 });
-$('cv').addEventListener('pointermove', (e) => { if (dragI < 0) return; const c = cpos(e); lm[dragI].x = c.x; lm[dragI].y = c.y; lm[dragI].v = 1; render(); });
+$('cv').addEventListener('pointermove', (e) => { if (dragI < 0) return; const c = cpos(e); lm[dragI].x = c.x; lm[dragI].y = c.y; lm[dragI].v = 1; if (dragI === 19 || dragI === 17 || dragI === 21) { if (dragI !== 19) lm.refL = false; } if (dragI === 20 || dragI === 18 || dragI === 22) { if (dragI !== 20) lm.refR = false; } render(); });
 $('cv').addEventListener('pointerup', () => { dragI = -1; });
 $('edit').onclick = () => { editMode = !editMode; $('edit').className = editMode ? 'on' : ''; $('cv').classList.toggle('editing', editMode); $('pnote').textContent = editMode ? 'גרור את העיגולים הצהובים למקום הנכון. אדום = המערכת לא בטוחה בנקודה.' : ''; render(); };
 $('pelvis').onclick = () => { manual = []; manualMode = true; $('pnote').textContent = 'לחץ על שתי נקודות באגן (למשל קדמית ואחורית) בתמונה.'; render(); };
