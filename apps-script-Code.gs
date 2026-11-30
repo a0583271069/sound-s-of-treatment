@@ -96,7 +96,7 @@ function photo_(file) {
 }
 
 // ---- complaint / change + pain scale: two extra columns at the end of TREATMENTS (added automatically) --------------
-var T_EXTRA = ['COMPLAINT_CHANGE', 'PAIN_BEFORE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'END_NOTE'];
+var T_EXTRA = ['COMPLAINT_CHANGE', 'PAIN_BEFORE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'END_NOTE', 'CHECK_DONE'];
 function ensureTreatmentCols_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS');
   if (!sh) return;
@@ -977,7 +977,7 @@ function recCheck_(tid, text) {
     var h = headIdx_(sh), ti = h['Treatment_ID'] - 1, ci = h['REC_CHECK'] - 1;
     if (!(ti >= 0) || !(ci >= 0)) return;
     var ids = sh.getRange(2, ti + 1, Math.max(1, sh.getLastRow() - 1), 1).getValues();
-    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === tid) { sh.getRange(i + 2, ci + 1).setNumberFormat('@').setValue(text); return; }
+    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === tid) { sh.getRange(i + 2, ci + 1).setNumberFormat('@').setValue(text); var di = h['CHECK_DONE'] - 1; if (di >= 0) sh.getRange(i + 2, di + 1).setValue(''); return; }
   } catch (e) {}
 }
 
