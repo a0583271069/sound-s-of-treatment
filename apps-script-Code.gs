@@ -96,7 +96,7 @@ function photo_(file) {
 }
 
 // ---- complaint / change + pain scale: two extra columns at the end of TREATMENTS (added automatically) --------------
-var T_EXTRA = ['COMPLAINT_CHANGE', 'PAIN_BEFORE', 'RECORDING', 'REC_STATE', 'REC_CHECK'];
+var T_EXTRA = ['COMPLAINT_CHANGE', 'PAIN_BEFORE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'END_NOTE'];
 function ensureTreatmentCols_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS');
   if (!sh) return;
@@ -112,7 +112,7 @@ function prevData_(tid) {
   if (!sh || sh.getLastRow() < 2 || !tid) return { ok: true, items: [] };
   var v = sh.getDataRange().getDisplayValues(), h = v[0].map(function (x) { return String(x).trim(); });
   var ci = h.indexOf('Treatment_ID'), pi = h.indexOf('PATIENT_ID'), ni = h.indexOf('TREATMENT_NUMBER');
-  var cc = h.indexOf('COMPLAINT_CHANGE'), pb = h.indexOf('PAIN_BEFORE');
+  var cc = h.indexOf('COMPLAINT_CHANGE'), pb = h.indexOf('PAIN_BEFORE'), en = h.indexOf('END_NOTE');
   var cur = null, rows = [];
   for (var i = 1; i < v.length; i++) {
     var r = v[i];
@@ -143,7 +143,7 @@ function prevData_(tid) {
   }
   scan('MUSCLE_RESULTS', 'muscle_id', 'M', true);
   scan('NEURO_RESULTS', 'test_id', 'N', false);
-  return { ok: true, number: Number(best[ni]) || 0, complaint: cc >= 0 ? String(best[cc]) : '', pain: pb >= 0 ? String(best[pb]) : '', items: items };
+  return { ok: true, number: Number(best[ni]) || 0, complaint: cc >= 0 ? String(best[cc]) : '', pain: pb >= 0 ? String(best[pb]) : '', endnote: en >= 0 ? String(best[en]) : '', items: items };
 }
 
 function doGet() { return out_({ ok: true, service: 'clinic-dictation' }); }

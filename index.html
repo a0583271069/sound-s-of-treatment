@@ -771,6 +771,7 @@ function loadPrev() {
       head.appendChild(el('b', null, 'טיפול קודם ' + j.number));
       head.appendChild(el('span', null, 'לא תוקן: ' + open.length + ' · תוקן: ' + fx.length + (j.pain ? ' · כאב ' + j.pain : '')));
       if (j.complaint) head.appendChild(el('span', null, 'תלונה: ' + j.complaint));
+      if (j.endnote) head.appendChild(el('span', null, 'סיכום טיפול קודם: ' + j.endnote));
       var chips = el('div', 'chips');
       function chip(x) {
         var nm = x.kind === 'M' ? (HE[x.id] || x.id) : x.id;
