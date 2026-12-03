@@ -22,6 +22,8 @@
     width:100%; font-size:18px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; font-family:inherit;
   }
   textarea { min-height:90px; resize:vertical; }
+  textarea.yt { display:none; margin-top:6px; }
+  .q.yes textarea.yt { display:block; }
   .row3 { display:flex; gap:10px; }
   .row3 select { flex:1; }
   .opt { display:flex; align-items:flex-start; gap:10px; margin:8px 0; }
@@ -119,19 +121,19 @@ var PAGES = [
   { kind: 'text', id: 1524518802, label: 'עיסוק' }
  ]},
  { title: 'היסטוריה רפואית ומערכות הגוף', items: [
-  { kind: 'long', id: 267714957, label: 'היסטוריה רפואית אישית (מחלות, אלרגיות, תרופות, ניתוחים, חבלות, השתלות, רסיסים – כולל צלקות ישנות בגוף)' },
-  { kind: 'long', id: 1517941006, label: 'היסטוריה רפואית במשפחה (מחלות כרוניות / גנטיות, הרגלים)' },
-  { kind: 'long', id: 1874262000, label: 'בעיות במערכת השלד והשרירים (מפרקים, עצמות, עמוד שדרה, שרירים)' },
-  { kind: 'long', id: 555090767, label: 'בעיות בלב וכלי הדם (לחץ דם, אנמיה, תפקוד לב, דליות/ורידים, דופק, כאבים בחזה)' },
-  { kind: 'long', id: 70515517, label: 'בעיות במערכת הנשימה (קשיי נשימה, דלקות, אסטמה, סינוסיטיס, שיעול, ליחה, גירויים)' },
-  { kind: 'long', id: 1331027525, label: 'בעיות במערכת העיכול (צרבות, שלשול, עצירות, בטן רגישה, אולקוס, בחילות, הקאות, טחורים)' },
-  { kind: 'long', id: 1503454641, label: 'בעיות במערכת השתן (תכיפות ודחיפות, דלקות, אבנים בכליות, בריחת שתן)' },
-  { kind: 'long', id: 1436447711, label: 'בעיות הורמונאליות (סכרת, תת/יתר פעילות, בריחת סידן, תפקוד מיני)' },
-  { kind: 'long', id: 388751419, label: 'עור ושיער (פריחות, אקזמה, קשקשים, גירוד, פצעונים, נשירת שיער)' },
-  { kind: 'long', id: 839710057, label: 'ראש וצוואר (סחרחורות, מיגרנות, עיניים, אוזניים, חניכיים, לסת, שיניים)' },
-  { kind: 'long', id: 1688395643, label: 'נוירו פיזיולוגיה (אפילפסיה, דיכאון, חרדות, מתח, אי שקט, טיקים)' },
-  { kind: 'long', id: 571218020, label: 'כללי (תיאבון, צימאון, שינה, חום/קור, הזעה, עייפות, תשישות, רעד, חולשה)' },
-  { kind: 'long', id: 805342809, label: 'הרגלים (תזונה, עישון, אלכוהול, פעילות גופנית, מצב רוח כללי, סדר יום)' }
+  { kind: 'yn', req: 1, id: 267714957, label: 'היסטוריה רפואית אישית (מחלות, אלרגיות, תרופות, ניתוחים, חבלות, השתלות, רסיסים – כולל צלקות ישנות בגוף)' },
+  { kind: 'yn', req: 1, id: 1517941006, label: 'היסטוריה רפואית במשפחה (מחלות כרוניות / גנטיות, הרגלים)' },
+  { kind: 'yn', req: 1, id: 1874262000, label: 'בעיות במערכת השלד והשרירים (מפרקים, עצמות, עמוד שדרה, שרירים)' },
+  { kind: 'yn', req: 1, id: 555090767, label: 'בעיות בלב וכלי הדם (לחץ דם, אנמיה, תפקוד לב, דליות/ורידים, דופק, כאבים בחזה)' },
+  { kind: 'yn', req: 1, id: 70515517, label: 'בעיות במערכת הנשימה (קשיי נשימה, דלקות, אסטמה, סינוסיטיס, שיעול, ליחה, גירויים)' },
+  { kind: 'yn', req: 1, id: 1331027525, label: 'בעיות במערכת העיכול (צרבות, שלשול, עצירות, בטן רגישה, אולקוס, בחילות, הקאות, טחורים)' },
+  { kind: 'yn', req: 1, id: 1503454641, label: 'בעיות במערכת השתן (תכיפות ודחיפות, דלקות, אבנים בכליות, בריחת שתן)' },
+  { kind: 'yn', req: 1, id: 1436447711, label: 'בעיות הורמונאליות (סכרת, תת/יתר פעילות, בריחת סידן, תפקוד מיני)' },
+  { kind: 'yn', req: 1, id: 388751419, label: 'עור ושיער (פריחות, אקזמה, קשקשים, גירוד, פצעונים, נשירת שיער)' },
+  { kind: 'yn', req: 1, id: 839710057, label: 'ראש וצוואר (סחרחורות, מיגרנות, עיניים, אוזניים, חניכיים, לסת, שיניים)' },
+  { kind: 'yn', req: 1, id: 1688395643, label: 'נוירו פיזיולוגיה (אפילפסיה, דיכאון, חרדות, מתח, אי שקט, טיקים)' },
+  { kind: 'yn', req: 1, id: 571218020, label: 'כללי (תיאבון, צימאון, שינה, חום/קור, הזעה, עייפות, תשישות, רעד, חולשה)' },
+  { kind: 'yn', req: 1, id: 805342809, label: 'הרגלים (תזונה, עישון, אלכוהול, פעילות גופנית, מצב רוח כללי, סדר יום)' }
  ]},
  { title: 'התלונה העיקרית וציפיות מהטיפול', items: [
   { kind: 'long', id: 1920244556, label: 'תלונה עיקרית (מה מביא אותך לכאן היום?)' },
@@ -206,6 +208,15 @@ function buildItem(it, pi, ii) {
       l.appendChild(c); l.appendChild(el('span', null, o)); q.appendChild(l);
     });
   }
+  if (it.kind === 'yn') {
+    ['לא', 'כן'].forEach(function (o) {
+      var l = el('label', { 'class': 'opt' });
+      var c = el('input', { type: 'radio', name: name, value: o });
+      c.addEventListener('change', function () { q.classList.toggle('yes', o === 'כן' && c.checked); });
+      l.appendChild(c); l.appendChild(el('span', null, o === 'כן' ? 'כן – נא לפרט' : 'לא')); q.appendChild(l);
+    });
+    q.appendChild(el('textarea', { name: name + '_t', 'class': 'yt', placeholder: 'פרט כאן' }));
+  }
   if (inp) q.appendChild(inp);
   q.appendChild(el('div', { 'class': 'err' }, 'נא למלא שדה זה'));
   return q;
@@ -235,6 +246,11 @@ function val(pi, ii) {
   if (it.kind === 'radio' || it.kind === 'checks') {
     var r = []; [].forEach.call(g(name), function (c) { if (c.checked) r.push(c.value); }); return r;
   }
+  if (it.kind === 'yn') {
+    var ch = ''; [].forEach.call(g(name), function (x) { if (x.checked) ch = x.value; });
+    if (!ch) return '';
+    return ch === 'כן' ? 'כן: ' + g(name + '_t')[0].value.trim() : 'לא';   // one answer text: "לא", or "כן: the details"
+  }
   return g(name)[0].value.trim();
 }
 
@@ -248,6 +264,7 @@ function validatePage(pi) {
       else if (Array.isArray(v)) bad = v.length === 0;
       else bad = !v;
     }
+    if (!bad && it.kind === 'yn' && /^כן:\s*$/.test(v)) bad = true;
     if (!bad && it.kind === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) bad = true;
     if (!bad && it.kind === 'num' && v && it.digits && (v.length < it.digits[0] || v.length > it.digits[1])) bad = true;
     if (!bad && it.kind === 'date' && v.d && v.m && v.y) {
