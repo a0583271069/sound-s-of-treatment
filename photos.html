@@ -41,6 +41,7 @@ select, input { background:var(--surface); border:1px solid var(--line); border-
 </head>
 <body>
 <main>
+  <a id="backApp" href="app/" hidden style="display:inline-block;margin:6px 0 2px;padding:10px 4px;min-height:44px;font-weight:700;color:var(--accent);text-decoration:none">› חזרה לאפליקציה</a>
   <h1>תמונות והשוואה <small style="font-weight:400;color:var(--muted);font-size:12px">גרסה 30/11/2026 16:07</small></h1>
   <p class="note">התמונות נטענות מהדרייב שלך דרך הסקריפט, ומוצגות רק בדפדפן הזה. הניתוח רץ על המכשיר, שום תמונה לא נשלחת לשום שירות אחר.</p>
   <div class="row" id="cfgRow" hidden>
@@ -89,6 +90,7 @@ select, input { background:var(--surface); border:1px solid var(--line); border-
 <script type="module">
 import { PoseLandmarker, HandLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const $ = (id) => document.getElementById(id);
+try { if (new URLSearchParams(location.search).get('from') === 'app' || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) $('backApp').hidden = false; } catch (e) {}
 const CFG = 'clinic-settings-v1';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }

@@ -222,7 +222,7 @@ function renderPatient(main) {
     const c = el('a', 'btn', 'חיוג'); c.href = 'tel:' + String(p.PHONE).replace(/[^\d+]/g, ''); btns.appendChild(c);
     const w = el('a', 'btn gold', 'WhatsApp'); w.href = waLink(p.PHONE); w.target = '_blank'; w.rel = 'noopener'; btns.appendChild(w);
   }
-  const ph = el('a', 'btn ghost', 'תמונות והשוואה'); ph.href = '../photos.html?patient=' + encodeURIComponent(p.PATIENT_ID); btns.appendChild(ph);
+  const ph = el('a', 'btn ghost', 'תמונות והשוואה'); ph.href = '../photos.html?from=app&patient=' + encodeURIComponent(p.PATIENT_ID); btns.appendChild(ph);
   main.appendChild(btns);
   main.appendChild(el('div', 'sec', 'טיפולים'));
   const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
