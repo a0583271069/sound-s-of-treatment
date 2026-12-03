@@ -103,6 +103,9 @@ function treatmentSave_(d) {
     if (cD >= 0) nr[cD] = (lastDate === null || lastDate instanceof Date) ? when : Utilities.formatDate(when, TZ, 'dd/MM/yyyy HH:mm:ss');
     row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, h.length).setValues([nr]);
+    // the Sheet would turn "98765" or a date string into a number/date; the other rows keep them as text
+    sh.getRange(row, cP + 1).setNumberFormat('@').setValue(pid);
+    if (cD >= 0 && typeof nr[cD] === 'string') sh.getRange(row, cD + 1).setNumberFormat('@').setValue(nr[cD]);
     created = true;
   }
   Object.keys(fields).forEach(function (n) { var c = ix(n); if (c >= 0) sh.getRange(row, c + 1).setValue(fields[n]); });
