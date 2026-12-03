@@ -67,6 +67,14 @@ function listData_() {
   return { ok: true, treatments: res, names: names };
 }
 
+// ---- new app: all patients (password protected, read only): the header row and the rows as they are in the PATIENTS sheet ----
+function patientsData_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PATIENTS');
+  if (!sh || sh.getLastRow() < 2) return { ok: true, headers: [], patients: [] };
+  var v = sh.getDataRange().getDisplayValues(), h = v[0], ix = h.indexOf('PATIENT_ID');
+  return { ok: true, headers: h, patients: v.slice(1).filter(function (r) { return String(r[ix]); }) };
+}
+
 // finds a photo quickly: the file id is remembered (CacheService), otherwise walk the known folder path
 // (small folders) and only then fall back to the slow search of the whole Drive by name
 function photoFile_(file) {
@@ -158,6 +166,7 @@ function doPost(e) {
     // read-only requests (the lists, the previous treatment, the photos) never wait for the lock: the 1-minute tick and
     // the recording run hold it for several seconds, which made the photo comparison very slow
     if (d.action === 'list') return out_(listData_());
+    if (d.action === 'patients') return out_(patientsData_());
     if (d.action === 'prev') return out_(prevData_(String(d.treatment_id || '').trim()));
     if (d.action === 'photo') return out_(photo_(String(d.file || '')));
     // several photos in ONE call (one script start-up instead of eight parallel ones, which queue up on the server)

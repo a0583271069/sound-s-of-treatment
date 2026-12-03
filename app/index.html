@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ניסים קטנים</title>
+<meta name="theme-color" content="#044452">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="app-icon-192.png">
+<link rel="apple-touch-icon" href="app-icon-192.png">
+<style>
+:root {
+  --teal: #044452; --turq: #25767C; --olive: #788157; --gold: #BE9753;
+  --cream: #F4EFE3; --cream2: #EEEBDC; --line: #d9d2bf; --ink: #0B3A43; --muted: #5b6b62;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { font-family: system-ui, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif; background: var(--cream); color: var(--ink); font-size: 18px; }
+button, input { font: inherit; color: inherit; }
+header { position: sticky; top: 0; z-index: 5; background: var(--teal); color: var(--cream2); display: flex; align-items: center; gap: 12px; padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top)); }
+header .badge { width: 44px; height: 44px; border-radius: 50%; background: var(--cream); display: grid; place-items: center; flex: none; }
+header .badge img { width: 34px; height: 34px; }
+header h1 { margin: 0; font-size: 20px; font-weight: 700; flex: 1; }
+header .iconbtn { background: transparent; border: 1px solid rgba(238,235,220,.35); color: var(--cream2); border-radius: 10px; padding: 8px 12px; min-height: 44px; }
+header .iconbtn:active { background: rgba(255,255,255,.12); }
+#statusbar { background: var(--cream2); border-bottom: 1px solid var(--line); padding: 6px 16px; font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+#statusbar .off { color: #a4472f; font-weight: 700; }
+main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
+.search { width: 100%; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; margin-bottom: 12px; }
+.search:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; min-height: 64px; cursor: pointer; }
+.row:active { background: var(--cream2); }
+.row .nm { font-weight: 700; font-size: 19px; }
+.row .sub { color: var(--olive); font-size: 15px; margin-top: 2px; }
+.row .arrow { margin-inline-start: auto; color: var(--gold); font-size: 22px; }
+.sec { color: var(--olive); font-size: 14px; letter-spacing: .02em; margin: 18px 4px 8px; font-weight: 700; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 20px; border-radius: 14px; border: 0; background: var(--teal); color: var(--cream); font-weight: 700; text-decoration: none; cursor: pointer; }
+.btn.gold { background: var(--gold); color: #1c1608; }
+.btn.ghost { background: transparent; border: 1.5px solid var(--teal); color: var(--teal); }
+.btn:active { filter: brightness(.9); }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.k { color: var(--olive); font-size: 14px; }
+.v { font-size: 19px; margin-bottom: 8px; word-break: break-word; }
+.empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+.tr { display: flex; justify-content: space-between; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.tr:last-child { border-bottom: 0; }
+.tr b { color: var(--teal); }
+.back { background: none; border: 0; color: var(--turq); font-weight: 700; padding: 8px 0; min-height: 44px; cursor: pointer; }
+/* lock / setup */
+#lock { position: fixed; inset: 0; z-index: 50; background: var(--teal); color: var(--cream2); display: none; align-items: center; justify-content: center; padding: 24px; }
+#lock.on { display: flex; }
+#lock .box { width: min(420px, 100%); text-align: center; }
+#lock .badge { width: 96px; height: 96px; border-radius: 50%; background: var(--cream); margin: 0 auto 14px; display: grid; place-items: center; }
+#lock .badge img { width: 74px; height: 74px; }
+#lock h2 { margin: 0 0 4px; font-size: 26px; }
+#lock p { color: #a9c0bd; margin: 4px 0 16px; }
+#lock input { width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; margin-bottom: 10px; background: var(--cream); color: var(--ink); text-align: center; }
+#lock .btn { width: 100%; background: var(--gold); color: #1c1608; }
+#lock .err { color: #ffb8a6; min-height: 24px; margin-top: 8px; }
+#lock .small { font-size: 14px; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="lock">
+  <form class="box" id="lockForm" autocomplete="off">
+    <div class="badge"><img src="../logo.png" alt=""></div>
+    <h2>ניסים קטנים</h2>
+    <p id="lockMsg">הכנס סיסמה</p>
+    <input id="lockUrl" class="hidden" type="url" placeholder="כתובת הסקריפט (רק בפעם הראשונה)" dir="ltr">
+    <input id="lockPw" type="password" placeholder="סיסמה" autocomplete="current-password">
+    <button class="btn" type="submit">כניסה</button>
+    <div class="err" id="lockErr"></div>
+  </form>
+</div>
+
+<header>
+  <div class="badge"><img src="../logo.png" alt=""></div>
+  <h1 id="title">מטופלים</h1>
+  <button class="iconbtn" id="syncBtn" type="button">סנכרון</button>
+  <button class="iconbtn" id="lockBtn" type="button">נעילה</button>
+</header>
+<div id="statusbar"><span id="stat">&nbsp;</span><span id="stat2"></span></div>
+
+<main id="main"></main>
+
+<script>
+'use strict';
+const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
+const DATA_KEY = 'nk-app-data-v1';
+const LAST_KEY = 'nk-app-last-active';
+const IDLE_MIN = 60;                    // locks after this many idle minutes
+const $ = (id) => document.getElementById(id);
+
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+let cfg = {}; try { cfg = JSON.parse(lsGet(CFG_KEY) || '{}') || {}; } catch (e) {}
+let data = null; try { data = JSON.parse(lsGet(DATA_KEY) || 'null'); } catch (e) {}
+let unlocked = false, view = { page: 'list', id: '', q: '' };
+
+// ---------- lock ----------
+function touch() { if (unlocked) lsSet(LAST_KEY, String(Date.now())); }
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, touch, { passive: true }));
+function showLock(msg) {
+  unlocked = false;
+  $('lock').classList.add('on');
+  const first = !(cfg.url && cfg.pw);
+  $('lockUrl').classList.toggle('hidden', !first);
+  $('lockMsg').textContent = msg || (first ? 'הגדרה ראשונה: כתובת הסקריפט וסיסמה' : 'הכנס סיסמה');
+  $('lockPw').value = ''; $('lockErr').textContent = '';
+  setTimeout(() => (first ? $('lockUrl') : $('lockPw')).focus(), 50);
+}
+function idleExpired() { const t = Number(lsGet(LAST_KEY) || 0); return !t || Date.now() - t > IDLE_MIN * 60000; }
+setInterval(() => { if (unlocked && idleExpired()) showLock('ננעל אחרי ' + IDLE_MIN + ' דקות ללא פעילות'); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && unlocked && idleExpired()) showLock('ננעל אחרי ' + IDLE_MIN + ' דקות ללא פעילות'); });
+$('lockBtn').onclick = () => showLock('ננעל');
+
+$('lockForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const pw = $('lockPw').value;
+  if (!pw) return;
+  const first = !(cfg.url && cfg.pw);
+  if (first) {
+    const url = $('lockUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\//.test(url)) { $('lockErr').textContent = 'כתובת הסקריפט לא נראית נכונה'; return; }
+    $('lockErr').textContent = 'בודק…';
+    try {
+      const j = await call({ action: 'patients' }, url, pw);
+      if (!j || !j.ok) { $('lockErr').textContent = (j && j.error) || 'סיסמה שגויה'; return; }
+      cfg = Object.assign({}, cfg, { url, pw }); lsSet(CFG_KEY, JSON.stringify(cfg));
+    } catch (e) { $('lockErr').textContent = 'אין חיבור: ההגדרה הראשונה דורשת אינטרנט'; return; }
+  } else if (pw !== cfg.pw) {
+    $('lockErr').textContent = 'סיסמה שגויה'; return;      // checked on the tablet itself, so it also works offline
+  }
+  unlocked = true; lsSet(LAST_KEY, String(Date.now()));
+  $('lock').classList.remove('on');
+  render();
+  sync(false);
+};
+
+// ---------- data ----------
+async function call(body, url, pw) {
+  const r = await fetch(url || cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ pw: pw || cfg.pw }, body)) });
+  return r.json();
+}
+function rowsToObjects(headers, rows) {
+  return rows.map((r) => { const o = {}; headers.forEach((h, i) => { o[String(h).trim()] = r[i] == null ? '' : String(r[i]); }); return o; });
+}
+let syncing = false;
+async function sync(showErr) {
+  if (syncing || !cfg.url || !cfg.pw) return;
+  syncing = true; $('syncBtn').textContent = '…';
+  try {
+    const [p, t] = await Promise.all([call({ action: 'patients' }), call({ action: 'list' })]);
+    if (!p || !p.ok) throw new Error((p && p.error) || 'שגיאה');
+    if (!t || !t.ok) throw new Error((t && t.error) || 'שגיאה');
+    data = { at: new Date().toISOString(), patients: rowsToObjects(p.headers || [], p.patients || []), treatments: t.treatments || [] };
+    lsSet(DATA_KEY, JSON.stringify(data));
+  } catch (e) {
+    if (showErr) alert('הסנכרון לא הצליח (' + (navigator.onLine ? e.message : 'אין אינטרנט') + '). הנתונים השמורים במכשיר ממשיכים לעבוד.');
+  }
+  syncing = false; $('syncBtn').textContent = 'סנכרון';
+  if (unlocked) render();
+}
+$('syncBtn').onclick = () => sync(true);
+addEventListener('online', () => unlocked && sync(false));
+addEventListener('offline', () => unlocked && render());
+
+// ---------- screens ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function fmtAt(iso) { if (!iso) return 'עדיין לא סונכרן'; const d = new Date(iso); return d.toLocaleDateString('he-IL') + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); }
+function waLink(phone) { const d = String(phone || '').replace(/\D/g, ''); if (!d) return ''; return 'https://wa.me/' + (d.startsWith('0') ? '972' + d.slice(1) : d); }
+
+function render() {
+  const main = $('main'); main.textContent = '';
+  const off = !navigator.onLine;
+  $('stat').textContent = off ? 'לא מקוון' : 'מקוון';
+  $('stat').className = off ? 'off' : '';
+  $('stat2').textContent = 'עודכן: ' + fmtAt(data && data.at);
+  if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'patient') return renderPatient(main);
+  $('title').textContent = 'מטופלים';
+  const q = el('input', 'search'); q.type = 'search'; q.placeholder = 'חיפוש לפי שם, טלפון או מספר'; q.value = view.q; q.setAttribute('aria-label', 'חיפוש');
+  const list = el('div');
+  q.oninput = () => { view.q = q.value; fill(); };
+  main.appendChild(q); main.appendChild(list);
+  function fill() {
+    list.textContent = '';
+    const s = view.q.trim().toLowerCase();
+    const ps = data.patients.filter((p) => !s || (p.PATIENT_NAME + ' ' + p.PHONE + ' ' + p.PATIENT_ID).toLowerCase().includes(s))
+      .sort((a, b) => String(a.PATIENT_NAME).localeCompare(String(b.PATIENT_NAME), 'he'));
+    if (!ps.length) { list.appendChild(el('div', 'empty', s ? 'לא נמצא' : 'אין מטופלים')); return; }
+    ps.forEach((p) => {
+      const nt = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).length;
+      const b = el('button', 'row'); b.type = 'button';
+      const box = el('div'); box.appendChild(el('div', 'nm', p.PATIENT_NAME || '(ללא שם)'));
+      box.appendChild(el('div', 'sub', [p.PHONE, nt ? nt + ' טיפולים' : 'אין טיפולים'].filter(Boolean).join(' · ')));
+      b.appendChild(box); b.appendChild(el('span', 'arrow', '‹'));
+      b.onclick = () => { view = { page: 'patient', id: p.PATIENT_ID, q: view.q }; render(); scrollTo(0, 0); };
+      list.appendChild(b);
+    });
+  }
+  fill();
+}
+
+function renderPatient(main) {
+  const p = data.patients.find((x) => x.PATIENT_ID === view.id);
+  $('title').textContent = p ? (p.PATIENT_NAME || 'מטופל') : 'מטופל';
+  const back = el('button', 'back', '› חזרה לרשימה'); back.type = 'button';
+  back.onclick = () => { view.page = 'list'; render(); };
+  main.appendChild(back);
+  if (!p) { main.appendChild(el('div', 'empty', 'המטופל לא נמצא')); return; }
+  const card = el('div', 'card');
+  [['שם', p.PATIENT_NAME], ['טלפון', p.PHONE], ['מספר מטופל', p.PATIENT_ID], ['נוצר', p.CREATED_AT]].forEach(([k, v]) => {
+    if (!v) return; card.appendChild(el('div', 'k', k)); card.appendChild(el('div', 'v', v));
+  });
+  main.appendChild(card);
+  const btns = el('div', 'btns');
+  if (p.PHONE) {
+    const c = el('a', 'btn', 'חיוג'); c.href = 'tel:' + String(p.PHONE).replace(/[^\d+]/g, ''); btns.appendChild(c);
+    const w = el('a', 'btn gold', 'WhatsApp'); w.href = waLink(p.PHONE); w.target = '_blank'; w.rel = 'noopener'; btns.appendChild(w);
+  }
+  const ph = el('a', 'btn ghost', 'תמונות והשוואה'); ph.href = '../photos.html?patient=' + encodeURIComponent(p.PATIENT_ID); btns.appendChild(ph);
+  main.appendChild(btns);
+  main.appendChild(el('div', 'sec', 'טיפולים'));
+  const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
+  const box = el('div', 'card');
+  if (!ts.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
+  ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, t.DATE || '')); box.appendChild(r); });
+  main.appendChild(box);
+}
+
+// ---------- start ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // asks the browser not to clear the saved data
+if (cfg.url && cfg.pw) { if (idleExpired()) showLock(); else { unlocked = true; render(); sync(false); } } else showLock();
+</script>
+</body>
+</html>
