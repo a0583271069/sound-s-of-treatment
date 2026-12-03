@@ -318,7 +318,7 @@ function send() {
     });
   });
   if (qs.get('from') === 'app') {
-    var a = document.createElement('a'); a.href = 'app/'; a.textContent = '› חזרה לאפליקציה';
+    var a = document.createElement('a'); a.href = 'app/'; a.textContent = '› חזרה לאפליקציה'; a.onclick = function (e) { if (/\/app\/?(\?|#|$)/.test(document.referrer) && history.length > 1) { e.preventDefault(); history.back(); } };
     a.style.cssText = 'display:inline-block;margin-top:14px;font-weight:bold;color:#044452';
     document.getElementById('done').appendChild(a);
   }
