@@ -118,7 +118,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '10';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '11';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -523,11 +523,18 @@ async function assembleRec(tid, ext, mime) {
   return { key, ext, mime, size: out.size };
 }
 async function aacRecorder(tid, stream) {
-  const track = stream.getAudioTracks()[0];
   if (typeof AudioEncoder === 'undefined' || typeof MediaStreamTrackProcessor === 'undefined') throw new Error('no webcodecs');
-  const probe = await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: track.getSettings().sampleRate || 48000, numberOfChannels: 1, bitrate: 32000 });
-  if (!probe.supported) throw new Error('no aac');
-  let parts = [], seq = 0, sr = 48000, ch = 1, saveP = Promise.resolve(), failed = null, stopped = false;
+  // the lowest sample rate / bitrate this device's AAC encoder accepts (small file); some devices only take 44.1/48 kHz at 96 kbps
+  let pick = null;
+  for (const r of [16000, 22050, 24000, 32000, 44100, 48000]) { for (const b of [24000, 32000, 48000, 64000, 96000, 128000]) { try { if ((await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: r, numberOfChannels: 1, bitrate: b })).supported) { pick = { sr: r, br: b }; break; } } catch (e) {} } if (pick) break; }
+  if (!pick) throw new Error('no aac');
+  let track = stream.getAudioTracks()[0], ctx = null;
+  if ((track.getSettings().sampleRate || 0) !== pick.sr) {   // bring the microphone to the rate the encoder takes
+    ctx = new AudioContext({ sampleRate: pick.sr });
+    const dest = ctx.createMediaStreamDestination(); dest.channelCount = 1; dest.channelCountMode = 'explicit'; ctx.createMediaStreamSource(stream).connect(dest);
+    track = dest.stream.getAudioTracks()[0];
+  }
+  let parts = [], seq = 0, sr = pick.sr, ch = 1, saveP = Promise.resolve(), failed = null, stopped = false;
   const enc = new AudioEncoder({
     output: (c) => { const raw = new Uint8Array(c.byteLength); c.copyTo(raw); let u = raw; if (!(raw[0] === 0xFF && (raw[1] & 0xF0) === 0xF0)) { const h = adtsHeader(raw.length, sr, ch); u = new Uint8Array(h.length + raw.length); u.set(h); u.set(raw, h.length); } parts.push(u); },
     error: (e) => { failed = e; }
@@ -541,14 +548,14 @@ async function aacRecorder(tid, stream) {
       const r = await reader.read();
       if (r.done) break;
       const v = r.value;
-      if (first) { first = false; sr = v.sampleRate; ch = v.numberOfChannels; enc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: ch, bitrate: 32000 * ch }); }
+      if (first) { first = false; sr = v.sampleRate; ch = v.numberOfChannels; enc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: ch, bitrate: pick.br * ch }); }
       if (!stopped || true) { try { enc.encode(v); } catch (e) { failed = e; } }
       v.close();
     }
   })();
   return {
     async stop() {
-      stopped = true; clearInterval(iv); stream.getTracks().forEach((t) => t.stop());
+      stopped = true; clearInterval(iv); stream.getTracks().forEach((t) => t.stop()); try { track.stop(); } catch (e) {} try { if (ctx) ctx.close(); } catch (e) {}
       try { await pump; } catch (e) {}
       try { await enc.flush(); } catch (e) {} try { enc.close(); } catch (e) {}
       save(); await saveP;
