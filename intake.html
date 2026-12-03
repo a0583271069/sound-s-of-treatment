@@ -289,6 +289,23 @@ function send() {
   return fetch(FORM_URL, { method: 'POST', mode: 'no-cors', body: body });
 }
 
+// the app opens/sends this page with ?id=&name=&phone=&email= : those fields come filled in (still editable)
+(function () {
+  var qs = new URLSearchParams(location.search), map = { emailAddress: 'email', 646253708: 'id', 606305987: 'name', 518653663: 'phone' };
+  PAGES.forEach(function (pg, pi) {
+    pg.items.forEach(function (it, ii) {
+      var key = map[it.id], v = key ? (qs.get(key) || '').trim() : '';
+      if (!v) return;
+      var f = pagesEl.querySelector('[name="f_' + pi + '_' + ii + '"]');
+      if (f) f.value = (it.kind === 'num') ? v.replace(/[^0-9]/g, '') : v;
+    });
+  });
+  if (qs.get('from') === 'app') {
+    var a = document.createElement('a'); a.href = 'app/'; a.textContent = '› חזרה לאפליקציה';
+    a.style.cssText = 'display:inline-block;margin-top:14px;font-weight:bold;color:#044452';
+    document.getElementById('done').appendChild(a);
+  }
+})();
 document.getElementById('back').addEventListener('click', function () { if (cur > 0) show(cur - 1); });
 document.getElementById('next').addEventListener('click', function () {
   if (sending) return;
