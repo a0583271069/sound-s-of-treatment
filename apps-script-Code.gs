@@ -195,6 +195,8 @@ function prevData_(tid) {
   return { ok: true, number: Number(best[ni]) || 0, complaint: cc >= 0 ? String(best[cc]) : '', pain: pb >= 0 ? String(best[pb]) : '', endnote: en >= 0 ? String(best[en]) : '', items: items };
 }
 
+// run by hand from the editor: marks the health form of existing patients whose form answer is in (the minute run does this too)
+function fixHealth() { var n = backfillPatients_(); Logger.log('marked/created: ' + n); }
 function doGet() { return out_({ ok: true, service: 'clinic-dictation' }); }
 
 function doPost(e) {
