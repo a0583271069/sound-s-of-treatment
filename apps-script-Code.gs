@@ -75,6 +75,40 @@ function patientsData_() {
   return { ok: true, headers: h, patients: v.slice(1).filter(function (r) { return String(r[ix]); }) };
 }
 
+// ---- new app: save a treatment (a new row or the text fields of an existing one). The client makes the 8 hex id, so a retry after a lost connection never makes a second row ----
+function treatmentSave_(d) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS');
+  if (!sh) return { ok: false, error: 'no TREATMENTS sheet' };
+  var id = String(d.id || '').trim(), pid = String(d.patient_id || '').trim();
+  if (!/^[0-9a-f]{8}$/i.test(id) || !pid) return { ok: false, error: 'bad request' };
+  var v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); });
+  var ix = function (n) { return h.indexOf(n); };
+  var cId = ix('Treatment_ID'), cP = ix('PATIENT_ID'), cN = ix('TREATMENT_NUMBER'), cD = ix('DATE');
+  if (cId < 0 || cP < 0) return { ok: false, error: 'columns missing' };
+  var fields = { COMPLAINT_CHANGE: String(d.complaint || ''), PAIN_BEFORE: (d.pain === '' || d.pain == null) ? '' : Number(d.pain), END_NOTE: String(d.end_note || '') };
+  var row = -1, count = 0, lastDate = null;
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][cId]) === id) row = i + 1;
+    if (String(v[i][cP]) === pid) count++;
+    if (cD >= 0 && v[i][cD] !== '') lastDate = v[i][cD];
+  }
+  var created = false;
+  if (row < 0) {
+    var when = d.at ? new Date(d.at) : new Date();
+    if (isNaN(when.getTime())) when = new Date();
+    var nr = [];
+    for (var k = 0; k < h.length; k++) nr.push('');
+    nr[cId] = id; nr[cP] = pid;
+    if (cN >= 0) nr[cN] = count + 1;
+    if (cD >= 0) nr[cD] = (lastDate === null || lastDate instanceof Date) ? when : Utilities.formatDate(when, TZ, 'dd/MM/yyyy HH:mm:ss');
+    row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, h.length).setValues([nr]);
+    created = true;
+  }
+  Object.keys(fields).forEach(function (n) { var c = ix(n); if (c >= 0) sh.getRange(row, c + 1).setValue(fields[n]); });
+  return { ok: true, id: id, created: created, number: cN >= 0 ? sh.getRange(row, cN + 1).getValue() : '' };
+}
+
 // finds a photo quickly: the file id is remembered (CacheService), otherwise walk the known folder path
 // (small folders) and only then fall back to the slow search of the whole Drive by name
 function photoFile_(file) {
@@ -172,6 +206,7 @@ function doPost(e) {
     // several photos in ONE call (one script start-up instead of eight parallel ones, which queue up on the server)
     if (d.action === 'photos') return out_({ ok: true, items: (d.files || []).slice(0, 12).map(function (f) { try { return photo_(String(f || '')); } catch (e) { return { ok: false, error: String(e) }; } }) });
     lock.waitLock(20000);
+    if (d.action === 'treatment_save') return out_(treatmentSave_(d));
     var session = String(d.session || '');
     if (!session) return out_({ ok: false, error: 'חסר מזהה' });
 

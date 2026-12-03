@@ -59,6 +59,15 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 #lock .btn { width: 100%; background: var(--gold); color: #1c1608; }
 #lock .err { color: #ffb8a6; min-height: 24px; margin-top: 8px; }
 #lock .small { font-size: 14px; }
+.field { margin: 14px 0; }
+.field label { display: block; color: var(--olive); font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+textarea.inp { width: 100%; min-height: 110px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; resize: vertical; }
+textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+.pain { display: flex; flex-wrap: wrap; gap: 8px; }
+.pain button { width: 52px; height: 52px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; }
+.pain button.on { background: var(--teal); color: var(--cream); border-color: var(--teal); }
+.pend { color: var(--gold); font-weight: 700; font-size: 14px; }
+#toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--teal); color: var(--cream); padding: 12px 20px; border-radius: 12px; z-index: 40; display: none; }
 .hidden { display: none !important; }
 </style>
 </head>
@@ -85,12 +94,14 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 <div id="statusbar"><span id="stat">&nbsp;</span><span id="stat2"></span></div>
 
 <main id="main"></main>
+<div id="toast"></div>
 
 <script>
 'use strict';
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
+const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
 
@@ -141,6 +152,24 @@ $('lockForm').onsubmit = async (ev) => {
 };
 
 // ---------- data ----------
+function getQ() { try { return JSON.parse(lsGet(QUEUE_KEY) || '[]') || []; } catch (e) { return []; } }
+function setQ(q) { lsSet(QUEUE_KEY, JSON.stringify(q)); }
+function newId() { const a = new Uint8Array(4); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 2600); }
+let flushing = false;
+// sends the waiting treatments one by one; an item leaves the queue only after the Sheet confirmed it
+async function flush() {
+  if (flushing || !cfg.url || !cfg.pw || !navigator.onLine) return;
+  flushing = true;
+  try {
+    for (const it of getQ()) {
+      const j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
+      if (!j || !j.ok) break;
+      setQ(getQ().filter((x) => x.id !== it.id));
+    }
+  } catch (e) {}
+  flushing = false;
+}
 async function call(body, url, pw) {
   const r = await fetch(url || cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ pw: pw || cfg.pw }, body)) });
   return r.json();
@@ -153,6 +182,7 @@ async function sync(showErr) {
   if (syncing || !cfg.url || !cfg.pw) return;
   syncing = true; $('syncBtn').textContent = '…';
   try {
+    await flush();
     const [p, t] = await Promise.all([call({ action: 'patients' }), call({ action: 'list' })]);
     if (!p || !p.ok) throw new Error((p && p.error) || 'שגיאה');
     if (!t || !t.ok) throw new Error((t && t.error) || 'שגיאה');
@@ -161,16 +191,17 @@ async function sync(showErr) {
   } catch (e) {
     if (showErr) alert('הסנכרון לא הצליח (' + (navigator.onLine ? e.message : 'אין אינטרנט') + '). הנתונים השמורים במכשיר ממשיכים לעבוד.');
   }
-  syncing = false; $('syncBtn').textContent = 'סנכרון';
+  syncing = false; $('syncBtn').textContent = 'סנכרון'; const left = getQ().length; if (showErr && left) alert('נשארו ' + left + ' טיפולים שעדיין לא נשלחו. הם שמורים במכשיר ויישלחו כשיש חיבור.');
   if (unlocked) render();
 }
 $('syncBtn').onclick = () => sync(true);
-addEventListener('online', () => unlocked && sync(false));
+addEventListener('online', () => unlocked && sync(false));   // sync() sends the waiting treatments first
 addEventListener('offline', () => unlocked && render());
 
 // ---------- screens ----------
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function fmtAt(iso) { if (!iso) return 'עדיין לא סונכרן'; const d = new Date(iso); return d.toLocaleDateString('he-IL') + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); }
+function shortDate(s) { const m = /^(\d\d\/\d\d\/\d{4}) (\d\d:\d\d)/.exec(String(s || '')); return m ? m[1] + ' ' + m[2] : String(s || ''); }
 function waLink(phone) { const d = String(phone || '').replace(/\D/g, ''); if (!d) return ''; return 'https://wa.me/' + (d.startsWith('0') ? '972' + d.slice(1) : d); }
 
 function render() {
@@ -178,8 +209,10 @@ function render() {
   const off = !navigator.onLine;
   $('stat').textContent = off ? 'לא מקוון' : 'מקוון';
   $('stat').className = off ? 'off' : '';
-  $('stat2').textContent = 'עודכן: ' + fmtAt(data && data.at);
+  const nq = getQ().length;
+  $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at);
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'treatment') return renderTreatment(main);
   if (view.page === 'patient') return renderPatient(main);
   $('title').textContent = 'מטופלים';
   const q = el('input', 'search'); q.type = 'search'; q.placeholder = 'חיפוש לפי שם, טלפון או מספר'; q.value = view.q; q.setAttribute('aria-label', 'חיפוש');
@@ -218,6 +251,9 @@ function renderPatient(main) {
   });
   main.appendChild(card);
   const btns = el('div', 'btns');
+  const nb = el('button', 'btn gold', '+ טיפול חדש'); nb.type = 'button';
+  nb.onclick = () => { view = { page: 'treatment', id: p.PATIENT_ID, tid: newId(), q: view.q }; render(); scrollTo(0, 0); };
+  btns.appendChild(nb);
   if (p.PHONE) {
     const c = el('a', 'btn', 'חיוג'); c.href = 'tel:' + String(p.PHONE).replace(/[^\d+]/g, ''); btns.appendChild(c);
     const w = el('a', 'btn gold', 'WhatsApp'); w.href = waLink(p.PHONE); w.target = '_blank'; w.rel = 'noopener'; btns.appendChild(w);
@@ -227,9 +263,43 @@ function renderPatient(main) {
   main.appendChild(el('div', 'sec', 'טיפולים'));
   const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
   const box = el('div', 'card');
-  if (!ts.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
-  ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, t.DATE || '')); box.appendChild(r); });
+  const pend = getQ().filter((x) => x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
+  pend.slice().reverse().forEach((x) => { const r = el('div', 'tr'); r.appendChild(el('b', null, 'טיפול חדש')); r.appendChild(el('span', 'pend', 'ממתין לשליחה')); box.appendChild(r); });
+  if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
+  ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, shortDate(t.DATE))); box.appendChild(r); });
   main.appendChild(box);
+}
+
+function renderTreatment(main) {
+  const p = data.patients.find((x) => x.PATIENT_ID === view.id);
+  $('title').textContent = 'טיפול חדש';
+  const back = el('button', 'back', '› ביטול'); back.type = 'button';
+  back.onclick = () => { view.page = 'patient'; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'sec', p ? p.PATIENT_NAME : ''));
+  const at = new Date();
+  main.appendChild(el('div', 'k', 'תאריך'));
+  main.appendChild(el('div', 'v', at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
+  let pain = '';
+  const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'מה השתנה בתלונה מאז הטיפול הקודם'));
+  const t1 = el('textarea', 'inp'); f1.appendChild(t1); main.appendChild(f1);
+  const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'כאב לפני הטיפול (0-10)'));
+  const pb = el('div', 'pain');
+  for (let i = 0; i <= 10; i++) { const b = el('button', null, String(i)); b.type = 'button'; b.onclick = () => { pain = pain === i ? '' : i; [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }; pb.appendChild(b); }
+  f2.appendChild(pb); main.appendChild(f2);
+  const f3 = el('div', 'field'); f3.appendChild(el('label', null, 'שורת סיום (תוצג בתחילת הטיפול הבא)'));
+  const t3 = el('textarea', 'inp'); f3.appendChild(t3); main.appendChild(f3);
+  const save = el('button', 'btn gold', 'שמור טיפול'); save.type = 'button'; save.style.width = '100%';
+  save.onclick = async () => {
+    save.disabled = true;
+    const q = getQ().filter((x) => x.id !== view.tid);
+    q.push({ id: view.tid, patient_id: view.id, at: at.toISOString(), complaint: t1.value.trim(), pain: pain, end_note: t3.value.trim() });
+    setQ(q);                              // saved on the device first: nothing is lost if the connection drops now
+    view.page = 'patient'; render();
+    if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.id === view.tid) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
+    render();
+  };
+  main.appendChild(save);
 }
 
 // ---------- start ----------
