@@ -232,7 +232,7 @@ function healthCard(p) {
   c.appendChild(el('div', 'v', 'השאלון הרפואי עדיין לא מולא'));
   c.appendChild(el('div', 'k', 'אפשר להתחיל טיפול רק אחרי שהמטופל מילא אותו'));
   const b = el('div', 'btns'); b.style.marginTop = '12px';
-  const open = el('a', 'btn gold', 'מלא עכשיו כאן'); open.href = intakeLink(p, true); b.appendChild(open);
+  const open = el('a', 'btn gold', 'פתח שאלון רפואי'); open.href = intakeLink(p, true); b.appendChild(open);
   if (p.PHONE) { const w = el('a', 'btn', 'שלח ב-WhatsApp'); w.href = waLink(p.PHONE, intakeMsg(p)); w.target = '_blank'; w.rel = 'noopener'; b.appendChild(w); }
   if (p.EMAIL) { const m = el('a', 'btn', 'שלח במייל'); m.href = mailLink(p.EMAIL, p); b.appendChild(m); }
   const r = el('button', 'btn ghost', 'בדוק אם מולא'); r.type = 'button'; r.onclick = () => sync(true); b.appendChild(r);
@@ -329,10 +329,12 @@ function renderSendForm(main) {
   const b = el('div', 'btns');
   const w = el('a', 'btn gold', 'שלח ב-WhatsApp'); w.target = '_blank'; w.rel = 'noopener';
   const m = el('a', 'btn', 'שלח במייל');
-  b.appendChild(w); b.appendChild(m); main.appendChild(b);
+  const o = el('a', 'btn ghost', 'פתח שאלון רפואי כאן');
+  b.appendChild(o); b.appendChild(w); b.appendChild(m); main.appendChild(b);
   const upd = () => {
     const ph = iph.value.replace(/[^\d+]/g, ''), em = iem.value.trim();
     const okEm = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em);
+    const u = new URL('../intake.html', location.href); if (ph) u.searchParams.set('phone', ph.replace(/\D/g, '')); if (okEm) u.searchParams.set('email', em); u.searchParams.set('from', 'app'); o.href = u.href;
     w.hidden = ph.replace(/\D/g, '').length < 9; m.hidden = !okEm;
     if (!w.hidden) w.href = waLink(ph, intakeMsg({}));
     if (okEm) m.href = mailLink(em, {});
