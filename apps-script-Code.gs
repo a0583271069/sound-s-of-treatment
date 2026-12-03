@@ -527,15 +527,18 @@ function backfillPatients_() {
   var have = {};
   for (var i = 1; i < pd.length; i++) {
     var k = String(pd[i][cId]).trim();
-    if (k) have[k] = true;
+    if (k) have[k.replace(/^0+/, '')] = i + 1;   // row number of the patient (leading zeros ignored: a form cell may be a number)
   }
 
   var fv = fsh.getRange(2, 1, fsh.getLastRow() - 1, fsh.getLastColumn()).getValues();
   var width = psh.getLastColumn(), added = 0;
   for (var j = 0; j < fv.length; j++) {
     var id = String(fv[j][fId]).trim();
-    if (!id || have[id]) continue;
-    have[id] = true;
+    if (!id) continue;
+    var nid = id.replace(/^0+/, '');
+    // the patient exists (made in the app or by AppSheet): when the form answer is in, mark the health form as filled
+    if (have[nid]) { var rn = have[nid]; if (rn !== true && cFile >= 0 && !String(pd[rn - 1][cFile]).trim()) { psh.getRange(rn, cFile + 1).setValue('uploaded'); pd[rn - 1][cFile] = 'uploaded'; added++; } continue; }
+    have[nid] = true;
     var row = new Array(width);
     for (var c = 0; c < width; c++) row[c] = '';
     row[cId] = id;
