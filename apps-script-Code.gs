@@ -49,7 +49,7 @@ function listData_() {
   var sh = ss.getSheetByName('TREATMENTS');
   if (!sh || sh.getLastRow() < 2) return { ok: true, treatments: [] };
   var v = sh.getDataRange().getDisplayValues(), h = v[0], res = [];
-  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
+  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'RECORDING', 'REC_STATE', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
   var ix = cols.map(function (c) { return h.indexOf(c); });
   for (var i = 1; i < v.length; i++) {
     var o = {};
@@ -114,6 +114,9 @@ function treatmentSave_(d) {
 
 // new app: add a patient (idempotent on the id number; does not overwrite an existing patient)
 function patientSave_(d) { var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PATIENTS'); if (!sh) return { ok: false, error: 'no PATIENTS sheet' }; var id = String(d.patient_id || '').replace(/\s/g, ''), name = String(d.name || '').trim(), phone = String(d.phone || '').replace(/[^\d+]/g, ''); if (!/^\d{4,12}$/.test(id) || !name) return { ok: false, error: 'bad request' }; var v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).replace(/\s/g, ''); }); var cId = h.indexOf('PATIENT_ID'), cN = h.indexOf('PATIENT_NAME'), cP = h.indexOf('PHONE'), cC = h.indexOf('CREATED_AT'); if (cId < 0 || cN < 0) return { ok: false, error: 'columns missing' }; for (var i = 1; i < v.length; i++) if (String(v[i][cId]).trim() === id) return { ok: true, id: id, created: false }; var nr = []; for (var k = 0; k < h.length; k++) nr.push(''); nr[cId] = id; nr[cN] = name; var email = String(d.email || '').trim(); var cE = h.indexOf('EMAIL'); if (cE < 0 && email) { sh.getRange(1, h.length + 1).setValue('EMAIL'); h.push('EMAIL'); cE = h.length - 1; nr.push(''); } if (cE >= 0) nr[cE] = email; if (cP >= 0) nr[cP] = phone; if (cC >= 0) nr[cC] = d.at && !isNaN(new Date(d.at).getTime()) ? new Date(d.at) : new Date(); var row = sh.getLastRow() + 1; sh.getRange(row, 1, 1, h.length).setValues([nr]); sh.getRange(row, cId + 1).setNumberFormat('@').setValue(id); if (cP >= 0) sh.getRange(row, cP + 1).setNumberFormat('@').setValue(phone); if (cC >= 0) sh.getRange(row, cC + 1).setNumberFormat('dd/MM/yyyy HH:mm:ss'); return { ok: true, id: id, created: true }; }
+
+// new app: a photo or the recording of a treatment (file into Drive, its path into the Sheet like AppSheet does)
+function upload_(d) { var id = String(d.id || '').trim(), isRec = d.action === 'rec_upload', col = isRec ? 'RECORDING' : String(d.col || ''); if (!isRec && PHOTO_COLS.indexOf(col) < 0) return { ok: false, error: 'bad col' }; var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS'); if (!sh || !d.data || String(d.data).length > 60000000) return { ok: false, error: 'bad request' }; if (isRec) ensureTreatmentCols_(); var v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); }), ci = h.indexOf('Treatment_ID'), row = -1; for (var i = 1; i < v.length; i++) if (String(v[i][ci]).trim() === id) { row = i; break; } var cc = h.indexOf(col); if (row < 0 || cc < 0) return { ok: false, error: row < 0 ? 'no treatment' : 'no column' }; var pid = String(v[row][h.indexOf('PATIENT_ID')]).trim(), num = String(v[row][h.indexOf('TREATMENT_NUMBER')]).trim(); var ext = isRec ? String(d.ext || 'aac').replace(/[^a-z0-9]/gi, '').slice(0, 5) : 'jpg', mime = isRec ? String(d.mime || 'audio/aac') : 'image/jpeg'; var name = id + '.' + col + '.' + Utilities.formatDate(new Date(), TZ, 'HHmmss') + '.' + ext, top = isRec ? 'TREATMENTS_Files_' : 'TREATMENTS_Images'; var it = DriveApp.getFoldersByName(top), f = it.hasNext() ? it.next() : clinicRoot_().createFolder(top); if (!isRec) f = childFolder_(childFolder_(f, pid), num); f.createFile(Utilities.newBlob(Utilities.base64Decode(d.data), mime, name)); sh.getRange(row + 1, cc + 1).setNumberFormat('@').setValue((isRec ? top + '/' : top + '/' + pid + '/' + num + '/') + name); if (isRec) { var cs = h.indexOf('REC_STATE'); if (cs >= 0) sh.getRange(row + 1, cs + 1).setValue(''); } return { ok: true, id: id, file: name }; }
 
 // finds a photo quickly: the file id is remembered (CacheService), otherwise walk the known folder path
 // (small folders) and only then fall back to the slow search of the whole Drive by name
@@ -215,7 +218,7 @@ function doPost(e) {
     if (d.action === 'photos') return out_({ ok: true, items: (d.files || []).slice(0, 12).map(function (f) { try { return photo_(String(f || '')); } catch (e) { return { ok: false, error: String(e) }; } }) });
     lock.waitLock(20000);
     if (d.action === 'treatment_save') return out_(treatmentSave_(d));
-  if (d.action === 'patient_save') return out_(patientSave_(d));
+  if (d.action === 'patient_save') return out_(patientSave_(d)); if (d.action === 'photo_upload' || d.action === 'rec_upload') return out_(upload_(d));
     var session = String(d.session || '');
     if (!session) return out_({ ok: false, error: 'חסר מזהה' });
 

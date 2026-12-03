@@ -46,6 +46,15 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 .trb { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 4px; min-height: 52px; text-align: right; cursor: pointer; font: inherit; }
 .trb b { color: var(--teal); }
 .trb .arrow { color: var(--gold); font-size: 20px; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.slot { position: relative; min-height: 84px; border: 1.5px dashed var(--line); border-radius: 12px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; cursor: pointer; font: inherit; color: var(--teal); }
+.slot.has { border-style: solid; border-color: var(--olive); }
+.slot img { width: 100%; max-height: 90px; object-fit: cover; border-radius: 8px; }
+.slot small { color: var(--olive); }
+.rec { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rec .timer { font-size: 26px; font-weight: 700; color: #b3261e; font-variant-numeric: tabular-nums; }
+.btn.red { background: #b3261e; color: #fff; }
+.quote { background: var(--cream2); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
 .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .pgrid figure { margin: 0; }
 .pgrid figure.big { grid-column: 1 / -1; }
@@ -109,7 +118,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '9';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '10';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -161,6 +170,31 @@ $('lockForm').onsubmit = async (ev) => {
 };
 
 // ---------- data ----------
+// every item of the queue has a rev that changes when the item is edited: a send that was already running never deletes a newer edit
+function qUpsert(it) {
+  it.rev = Date.now() + Math.random();
+  const q = getQ(), i = q.findIndex((x) => x.id === it.id);
+  if (i >= 0) q[i] = it; else q.push(it);
+  setQ(q);
+}
+// local files (photos, recordings) live in IndexedDB until the Sheet/Drive confirmed them
+const IDB = {
+  db: null,
+  open() { return this.db ? Promise.resolve(this.db) : new Promise((res, rej) => { const r = indexedDB.open('nk-app-blobs', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => { this.db = r.result; res(this.db); }; r.onerror = () => rej(r.error); }); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('b', mode), rq = fn(t.objectStore('b')); t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
+  put(k, v) { return this.tx('readwrite', (s) => s.put(v, k)); },
+  get(k) { return this.tx('readonly', (s) => s.get(k)); },
+  del(k) { return this.tx('readwrite', (s) => s.delete(k)); },
+  keys() { return this.tx('readonly', (s) => s.getAllKeys()); }
+};
+function blobToB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); }); }
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.82));
+}
 function getQ() { try { return JSON.parse(lsGet(QUEUE_KEY) || '[]') || []; } catch (e) { return []; } }
 function setQ(q) { lsSet(QUEUE_KEY, JSON.stringify(q)); }
 // the patients of the Sheet plus the ones created here that are still waiting to be sent
@@ -178,11 +212,16 @@ async function flush() {
   flushing = true;
   try {
     for (const it of getQ()) {
-      const j = it.kind === 'patient'
-        ? await call({ action: 'patient_save', patient_id: it.patient_id, name: it.name, phone: it.phone, email: it.email || '', at: it.at })
-        : await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
+      let j;
+      if (it.kind === 'patient') j = await call({ action: 'patient_save', patient_id: it.patient_id, name: it.name, phone: it.phone, email: it.email || '', at: it.at });
+      else if (it.kind === 'photo' || it.kind === 'rec') {
+        const b = await IDB.get(it.blob);
+        if (!b) j = { ok: true };   // the file is gone from this device: nothing left to send
+        else j = await call(it.kind === 'photo' ? { action: 'photo_upload', id: it.tid, col: it.col, data: await blobToB64(b) } : { action: 'rec_upload', id: it.tid, ext: it.ext, mime: it.mime, data: await blobToB64(b) });
+        if (j && j.ok && b) IDB.del(it.blob).catch(() => {});
+      } else j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
       if (!j || !j.ok) break;
-      setQ(getQ().filter((x) => x.id !== it.id));
+      setQ(getQ().filter((x) => !(x.id === it.id && x.rev === it.rev)));
     }
   } catch (e) {}
   flushing = false;
@@ -265,14 +304,22 @@ addEventListener('popstate', (e) => {
 });
 try { if (history.state && history.state.v) view = Object.assign({ q: '' }, history.state.v); } catch (e) {}
 
-function render() {
-  trackHistory();
-  const main = $('main'); main.textContent = '';
+function statusLines() {
   const off = !navigator.onLine;
   $('stat').textContent = off ? 'לא מקוון' : 'מקוון';
   $('stat').className = off ? 'off' : '';
   const nq = getQ().length;
-  $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at) + ' · גרסה ' + APP_VER;
+  $('stat2').textContent = (recState ? '● מקליט ' + fmtSec(Math.floor((Date.now() - recState.t0) / 1000)) + ' · ' : '') + (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at) + ' · גרסה ' + APP_VER;
+}
+function fmtSec(n) { const m = Math.floor(n / 60), s = n % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+
+function render() {
+  trackHistory();
+  const open = document.querySelector('[data-tform]');
+  if (open && view.page === 'treatment' && open.getAttribute('data-tform') === view.tid) { statusLines(); return; }   // only the status bar changes
+  const main = $('main'); main.textContent = '';
+  const off = !navigator.onLine;
+  statusLines();
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
   if (view.page === 'treatmentview') return renderTreatmentView(main);
   if (view.page === 'sendform') return renderSendForm(main);
@@ -336,7 +383,7 @@ function renderPatient(main) {
   main.appendChild(el('div', 'sec', 'טיפולים'));
   const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
   const box = el('div', 'card');
-  const pend = getQ().filter((x) => x.kind !== 'patient' && x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
+  const pend = getQ().filter((x) => !x.kind && x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
   pend.slice().reverse().forEach((x) => { const r = el('div', 'tr'); r.appendChild(el('b', null, 'טיפול חדש')); r.appendChild(el('span', 'pend', 'ממתין לשליחה')); box.appendChild(r); });
   if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
   ts.forEach((t) => {
@@ -393,8 +440,7 @@ function renderNewPatient(main) {
     if (allPatients().some((x) => x.PATIENT_ID === id)) { alert('מטופל עם המספר הזה כבר קיים'); view = { page: 'patient', id, q: view.q }; render(); return; }
     save.disabled = true;
     const q = getQ().filter((x) => !(x.kind === 'patient' && x.patient_id === id));
-    q.push({ kind: 'patient', id: 'P' + id, patient_id: id, name, phone, email, at: new Date().toISOString() });
-    setQ(q);                              // saved on the device first, like a treatment
+    setQ(q); qUpsert({ kind: 'patient', id: 'P' + id, patient_id: id, name, phone, email, at: new Date().toISOString() });                              // saved on the device first, like a treatment
     view = { page: 'patient', id, q: '' }; render();
     if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.kind === 'patient' && x.patient_id === id) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
     render();
@@ -405,7 +451,7 @@ function renderNewPatient(main) {
 // a treatment as the Sheet has it, with the changes of this device that are still waiting to be sent laid over it
 function mergedTreatment(id) {
   const t = Object.assign({}, (data && data.treatments.find((x) => x.Treatment_ID === id)) || {});
-  const w = getQ().find((x) => x.kind !== 'patient' && x.id === id);
+  const w = getQ().find((x) => !x.kind && x.id === id);
   if (w) { t.COMPLAINT_CHANGE = w.complaint; t.PAIN_BEFORE = w.pain === '' || w.pain == null ? '' : String(w.pain); t.END_NOTE = w.end_note; }
   return t;
 }
@@ -422,6 +468,9 @@ function renderTreatmentView(main) {
   [['תאריך', shortDate(t.DATE)], ['מה השתנה בתלונה', t.COMPLAINT_CHANGE], ['כאב לפני הטיפול (0-10)', t.PAIN_BEFORE], ['שורת סיום', t.END_NOTE]].forEach(([k, v]) => {
     card.appendChild(el('div', 'k', k)); card.appendChild(el('div', 'v', v || '-'));
   });
+  const wr = getQ().find((x) => x.kind === 'rec' && x.tid === view.tid), wp = getQ().filter((x) => x.kind === 'photo' && x.tid === view.tid).length;
+  card.appendChild(el('div', 'k', 'הקלטה')); card.appendChild(el('div', 'v', wr ? 'ממתינה לשליחה' : t.RECORDING ? (t.REC_STATE || 'נשלחה, ממתינה לעיבוד') : '-'));
+  if (wp) { card.appendChild(el('div', 'k', 'תמונות')); card.appendChild(el('div', 'v', wp + ' ממתינות לשליחה')); }
   main.appendChild(card);
   const btns = el('div', 'btns');
   const ed = el('button', 'btn gold', 'עריכה'); ed.type = 'button';
@@ -454,45 +503,245 @@ function renderTreatmentView(main) {
   main.appendChild(btns); main.appendChild(grid);
 }
 
+// ---------- the voice recorder: AAC, the format the AI Studio / Gemini processing already reads ----------
+let recState = null;   // { tid, t0, stop() } while a recording runs
+const ADTS_SR = { 96000: 0, 88200: 1, 64000: 2, 48000: 3, 44100: 4, 32000: 5, 24000: 6, 22050: 7, 16000: 8, 12000: 9, 11025: 10, 8000: 11 };
+function adtsHeader(len, sr, ch) {
+  const f = len + 7, si = ADTS_SR[sr] === undefined ? 3 : ADTS_SR[sr], h = new Uint8Array(7);
+  h[0] = 0xFF; h[1] = 0xF1; h[2] = (1 << 6) | (si << 2) | ((ch >> 2) & 1); h[3] = ((ch & 3) << 6) | ((f >> 11) & 3); h[4] = (f >> 3) & 0xFF; h[5] = ((f & 7) << 5) | 0x1F; h[6] = 0xFC;
+  return h;
+}
+const partKey = (tid, n) => 'recpart:' + tid + ':' + String(n).padStart(6, '0');
+// joins the saved pieces of a recording into one file
+async function assembleRec(tid, ext, mime) {
+  const keys = (await IDB.keys()).filter((k) => String(k).startsWith('recpart:' + tid + ':')).sort();
+  if (!keys.length) return null;
+  const blobs = []; for (const k of keys) blobs.push(await IDB.get(k));
+  const out = new Blob(blobs, { type: mime }), key = 'rec:' + tid + ':' + Date.now();
+  await IDB.put(key, out);
+  for (const k of keys) await IDB.del(k);
+  return { key, ext, mime, size: out.size };
+}
+async function aacRecorder(tid, stream) {
+  const track = stream.getAudioTracks()[0];
+  if (typeof AudioEncoder === 'undefined' || typeof MediaStreamTrackProcessor === 'undefined') throw new Error('no webcodecs');
+  const probe = await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: track.getSettings().sampleRate || 48000, numberOfChannels: 1, bitrate: 32000 });
+  if (!probe.supported) throw new Error('no aac');
+  let parts = [], seq = 0, sr = 48000, ch = 1, saveP = Promise.resolve(), failed = null, stopped = false;
+  const enc = new AudioEncoder({
+    output: (c) => { const raw = new Uint8Array(c.byteLength); c.copyTo(raw); let u = raw; if (!(raw[0] === 0xFF && (raw[1] & 0xF0) === 0xF0)) { const h = adtsHeader(raw.length, sr, ch); u = new Uint8Array(h.length + raw.length); u.set(h); u.set(raw, h.length); } parts.push(u); },
+    error: (e) => { failed = e; }
+  });
+  const save = () => { if (!parts.length) return; const b = new Blob(parts); parts = []; const k = partKey(tid, ++seq); saveP = saveP.then(() => IDB.put(k, b)); };
+  const iv = setInterval(save, 8000);   // every few seconds the recording so far is written to the device: a crash loses almost nothing
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  const pump = (async () => {
+    let first = true;
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      const v = r.value;
+      if (first) { first = false; sr = v.sampleRate; ch = v.numberOfChannels; enc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: ch, bitrate: 32000 * ch }); }
+      if (!stopped || true) { try { enc.encode(v); } catch (e) { failed = e; } }
+      v.close();
+    }
+  })();
+  return {
+    async stop() {
+      stopped = true; clearInterval(iv); stream.getTracks().forEach((t) => t.stop());
+      try { await pump; } catch (e) {}
+      try { await enc.flush(); } catch (e) {} try { enc.close(); } catch (e) {}
+      save(); await saveP;
+      return assembleRec(tid, 'aac', 'audio/aac');
+    }
+  };
+}
+// fallback when the browser cannot encode AAC itself: whatever the browser records (m4a or webm)
+async function plainRecorder(tid, stream) {
+  const types = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+  const mt = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!mt) throw new Error('no recorder');
+  const mr = new MediaRecorder(stream, { mimeType: mt, audioBitsPerSecond: 32000 });
+  let seq = 0, saveP = Promise.resolve();
+  mr.ondataavailable = (e) => { if (e.data && e.data.size) { const k = partKey(tid, ++seq), b = e.data; saveP = saveP.then(() => IDB.put(k, b)); } };
+  mr.start(8000);
+  const ext = mt.startsWith('audio/mp4') ? 'm4a' : 'webm';
+  return {
+    async stop() {
+      await new Promise((res) => { mr.onstop = res; try { mr.stop(); } catch (e) { res(); } });
+      stream.getTracks().forEach((t) => t.stop());
+      await saveP;
+      return assembleRec(tid, ext, mt.split(';')[0]);
+    }
+  };
+}
+async function startRecorder(tid) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+  let wake = null;
+  const getWake = async () => { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} };
+  await getWake();
+  const onVis = () => { if (document.visibilityState === 'visible') getWake(); };
+  document.addEventListener('visibilitychange', onVis);
+  const keep = setInterval(() => { lsSet(LAST_KEY, String(Date.now())); statusLines(); }, 1000);   // the idle lock must not close the app during a long recording
+  let r, kind = 'aac';
+  try { r = await aacRecorder(tid, stream); } catch (e) { kind = 'plain'; try { r = await plainRecorder(tid, stream); } catch (e2) { stream.getTracks().forEach((t) => t.stop()); clearInterval(keep); document.removeEventListener('visibilitychange', onVis); try { if (wake) wake.release(); } catch (e3) {} throw e2; } }
+  return {
+    kind,
+    async stop() {
+      clearInterval(keep); document.removeEventListener('visibilitychange', onVis);
+      const out = await r.stop();
+      try { if (wake) await wake.release(); } catch (e) {}
+      return out;
+    }
+  };
+}
+// a recording that was cut off (crash, app closed): its saved pieces become a file and are sent
+async function recoverRecordings() {
+  try {
+    const tids = new Set((await IDB.keys()).filter((k) => String(k).startsWith('recpart:')).map((k) => String(k).split(':')[1]));
+    for (const tid of tids) {
+      if (recState && recState.tid === tid) continue;
+      const r = await assembleRec(tid, 'aac', 'audio/aac');
+      if (r) { const old = getQ().find((x) => x.kind === 'rec' && x.id === 'rec:' + tid); if (old) IDB.del(old.blob).catch(() => {}); qUpsert({ kind: 'rec', id: 'rec:' + tid, tid, blob: r.key, ext: r.ext, mime: r.mime }); }
+    }
+  } catch (e) {}
+}
+
+// ---------- the treatment form ----------
+const PHOTO_SLOTS = [['PHOTO_FRONT', 'חזית'], ['PHOTO_LEFT', 'שמאל'], ['PHOTO_BACK', 'אחור'], ['PHOTO_RIGHT', 'ימין'], ['AFTER_FRONT', 'חזית'], ['AFTER_LEFT', 'שמאל'], ['AFTER_BACK', 'אחור'], ['AFTER_RIGHT', 'ימין']];
 function renderTreatment(main) {
   const p = allPatients().find((x) => x.PATIENT_ID === view.id);
-  const ex = view.edit ? mergedTreatment(view.tid) : null;
+  const ex = view.edit ? mergedTreatment(view.tid) : null, tid = view.tid;
+  // the number of this treatment: the next one, or its own when it is being edited
+  const mine = data.treatments.filter((t) => t.PATIENT_ID === view.id);
+  const waiting = getQ().filter((x) => !x.kind && x.patient_id === view.id && !mine.some((t) => t.Treatment_ID === x.id) && x.id !== tid);
+  const num = ex ? Number(ex.TREATMENT_NUMBER) || (mine.length + waiting.length + 1) : mine.length + waiting.length + 1;
+  const first = num === 1;
+  const prevT = mine.filter((t) => Number(t.TREATMENT_NUMBER) < num).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER))[0];
+  const prevNote = prevT ? mergedTreatment(prevT.Treatment_ID).END_NOTE : '';
   $('title').textContent = ex ? 'עריכת טיפול' : 'טיפול חדש';
+  const form = el('div'); form.setAttribute('data-tform', tid);
   const back = el('button', 'back', '› ביטול'); back.type = 'button';
-  back.onclick = () => { view.page = ex ? 'treatmentview' : 'patient'; render(); };
-  main.appendChild(back);
-  main.appendChild(el('div', 'sec', p ? p.PATIENT_NAME : ''));
+  back.onclick = () => { if (recState) { alert('ההקלטה עדיין פועלת. עצור אותה קודם.'); return; } history.length > 1 ? history.back() : (view.page = ex ? 'treatmentview' : 'patient', render()); };
+  form.appendChild(back);
+  form.appendChild(el('div', 'sec', (p ? p.PATIENT_NAME : '') + ' · טיפול ' + num));
   const at = new Date();
-  main.appendChild(el('div', 'k', 'תאריך'));
-  main.appendChild(el('div', 'v', ex ? shortDate(ex.DATE) : at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
+  form.appendChild(el('div', 'k', 'תאריך'));
+  form.appendChild(el('div', 'v', ex ? shortDate(ex.DATE) : at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
+  if (prevNote) { const q = el('div', 'quote'); q.appendChild(el('div', 'k', 'שורת סיום מהטיפול הקודם')); q.appendChild(el('div', 'v', prevNote)); form.appendChild(q); }
   let pain = '';
-  const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'מה השתנה בתלונה מאז הטיפול הקודם'));
-  const t1 = el('textarea', 'inp'); f1.appendChild(t1); main.appendChild(f1);
+  let t1 = null;
+  if (!first) {   // "what changed since the last treatment" only makes sense from the second treatment on
+    const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'מה השתנה בתלונה מאז הטיפול הקודם'));
+    t1 = el('textarea', 'inp'); f1.appendChild(t1); form.appendChild(f1);
+  }
   const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'כאב לפני הטיפול (0-10)'));
   const pb = el('div', 'pain');
   for (let i = 0; i <= 10; i++) { const b = el('button', null, String(i)); b.type = 'button'; b.onclick = () => { pain = pain === i ? '' : i; [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }; pb.appendChild(b); }
-  f2.appendChild(pb); main.appendChild(f2);
-  if (ex) { t1.value = ex.COMPLAINT_CHANGE || ''; pain = ex.PAIN_BEFORE === '' || ex.PAIN_BEFORE == null || isNaN(Number(ex.PAIN_BEFORE)) ? '' : Number(ex.PAIN_BEFORE); [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }
+  f2.appendChild(pb); form.appendChild(f2);
+  if (ex) { if (t1) t1.value = ex.COMPLAINT_CHANGE || ''; pain = ex.PAIN_BEFORE === '' || ex.PAIN_BEFORE == null || isNaN(Number(ex.PAIN_BEFORE)) ? '' : Number(ex.PAIN_BEFORE); [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }
+
+  // saves the written fields now (the Sheet row has to exist before a photo or a recording can be attached to it)
+  const t3 = el('textarea', 'inp');
+  const persist = () => qUpsert({ id: tid, patient_id: view.id, at: at.toISOString(), complaint: t1 ? t1.value.trim() : (ex ? ex.COMPLAINT_CHANGE || '' : ''), pain: pain, end_note: t3.value.trim() });
+
+  // photos: the first treatment and every fifth
+  if (first || num % 5 === 0) {
+    const card = el('div', 'card'); card.appendChild(el('div', 'v', 'תמונות'));
+    const inp = el('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.hidden = true; card.appendChild(inp);
+    const grid = el('div', 'slots');
+    const drawSlot = (btn, col, label, group) => {
+      btn.textContent = ''; const qi = getQ().find((x) => x.kind === 'photo' && x.id === 'ph:' + tid + ':' + col);
+      const has = !!qi || !!(ex && ex[col]); btn.classList.toggle('has', has);
+      btn.appendChild(el('b', null, group + ' - ' + label));
+      btn.appendChild(el('small', null, qi ? '✓ נשמר, ממתין לשליחה' : has ? '✓ קיימת · החלף' : 'צלם'));
+    };
+    PHOTO_SLOTS.forEach(([col, label], k) => {
+      const group = k < 4 ? 'לפני' : 'אחרי';
+      const b = el('button', 'slot'); b.type = 'button'; drawSlot(b, col, label, group);
+      b.onclick = () => {
+        inp.value = '';
+        inp.onchange = async () => {
+          const f = inp.files && inp.files[0]; if (!f) return;
+          try {
+            persist();
+            const blob = await shrinkImage(f), key = 'ph:' + tid + ':' + col + ':' + Date.now();
+            await IDB.put(key, blob);
+            const old = getQ().find((x) => x.kind === 'photo' && x.id === 'ph:' + tid + ':' + col); if (old) IDB.del(old.blob).catch(() => {});
+            qUpsert({ kind: 'photo', id: 'ph:' + tid + ':' + col, tid, col, blob: key });
+            drawSlot(b, col, label, group);
+            const im = el('img'); im.src = URL.createObjectURL(blob); b.insertBefore(im, b.firstChild);
+            flush();
+          } catch (e) { alert('התמונה לא נשמרה: ' + (e && e.message ? e.message : e)); }
+        };
+        inp.click();
+      };
+      grid.appendChild(b);
+    });
+    card.appendChild(grid); form.appendChild(card);
+  }
+
+  // the recording
+  const rc = el('div', 'card'); rc.appendChild(el('div', 'v', 'הקלטה'));
+  const rbox = el('div', 'rec'); rc.appendChild(rbox);
+  const rnote = el('div', 'k'); rc.appendChild(rnote);
+  const drawRec = () => {
+    rbox.textContent = '';
+    const waitingRec = getQ().find((x) => x.kind === 'rec' && x.tid === tid);
+    if (recState && recState.tid === tid) {
+      const tm = el('span', 'timer', fmtSec(Math.floor((Date.now() - recState.t0) / 1000))); rbox.appendChild(tm);
+      const st = el('button', 'btn red', 'עצור הקלטה'); st.type = 'button';
+      st.onclick = async () => {
+        st.disabled = true; st.textContent = 'שומר…';
+        try {
+          const r = await recState.stop(); const k = recState.kind; recState = null;
+          if (r) { const old = getQ().find((x) => x.kind === 'rec' && x.id === 'rec:' + tid); if (old) IDB.del(old.blob).catch(() => {}); qUpsert({ kind: 'rec', id: 'rec:' + tid, tid, blob: r.key, ext: r.ext, mime: r.mime }); flush(); }
+          if (k !== 'aac') toast('הדפדפן לא תומך ב-AAC, נשמר בפורמט ' + (r ? r.ext : ''));
+        } catch (e) { recState = null; alert('שמירת ההקלטה נכשלה: ' + (e && e.message ? e.message : e)); }
+        drawRec(); statusLines();
+      };
+      rbox.appendChild(st);
+      rnote.textContent = 'המסך נשאר דלוק בזמן ההקלטה. אפשר להמשיך לכתוב בטופס.';
+      return;
+    }
+    const has = waitingRec || (ex && ex.RECORDING);
+    const go = el('button', 'btn gold', has ? 'הקלטה חדשה (מחליפה)' : 'התחל הקלטה'); go.type = 'button';
+    go.onclick = async () => {
+      if (has && !confirm('כבר יש הקלטה לטיפול הזה. להחליף אותה?')) return;
+      try {
+        persist();
+        const h = await startRecorder(tid);
+        recState = { tid, t0: Date.now(), kind: h.kind, stop: () => h.stop() };
+        drawRec(); statusLines();
+      } catch (e) { alert('אי אפשר להתחיל הקלטה: ' + (e && e.message ? e.message : e) + '\nבדוק שהמיקרופון מאושר לאפליקציה.'); }
+    };
+    rbox.appendChild(go);
+    rnote.textContent = waitingRec ? '✓ ההקלטה נשמרה במכשיר, ממתינה לשליחה' : (ex && ex.RECORDING ? '✓ יש הקלטה' + (ex.REC_STATE ? ' · ' + ex.REC_STATE : '') : '');
+  };
+  drawRec();
+  const tick = setInterval(() => { if (!document.body.contains(form)) { clearInterval(tick); return; } if (recState && recState.tid === tid) drawRec(); }, 1000);
+  form.appendChild(rc);
+
   const f3 = el('div', 'field'); f3.appendChild(el('label', null, 'שורת סיום (תוצג בתחילת הטיפול הבא)'));
-  const t3 = el('textarea', 'inp'); f3.appendChild(t3); main.appendChild(f3);
-  const save = el('button', 'btn gold', 'שמור טיפול'); save.type = 'button'; save.style.width = '100%';
+  f3.appendChild(t3); form.appendChild(f3);
+  if (ex) t3.value = ex.END_NOTE || '';
+  const save = el('button', 'btn gold', ex ? 'שמור שינויים' : 'שמור וסיים'); save.type = 'button'; save.style.width = '100%';
   save.onclick = async () => {
+    if (recState) { alert('ההקלטה עדיין פועלת. עצור אותה קודם.'); return; }
     save.disabled = true;
-    const q = getQ().filter((x) => x.id !== view.tid);
-    q.push({ id: view.tid, patient_id: view.id, at: at.toISOString(), complaint: t1.value.trim(), pain: pain, end_note: t3.value.trim() });
-    setQ(q);                              // saved on the device first: nothing is lost if the connection drops now
-    view.page = ex ? 'treatmentview' : 'patient'; render();
-    if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.id === view.tid) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
+    persist();                            // saved on the device first: nothing is lost if the connection drops now
+    view = { page: ex ? 'treatmentview' : 'patient', id: view.id, tid: ex ? tid : undefined, q: view.q }; render();
+    if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.id === tid) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
     render();
   };
-  if (ex) t3.value = ex.END_NOTE || '';
-  main.appendChild(save);
+  form.appendChild(save);
+  main.appendChild(form);
 }
 
 // ---------- start ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // asks the browser not to clear the saved data
-if (cfg.url && cfg.pw) { if (idleExpired()) showLock(); else { unlocked = true; render(); sync(false); } } else showLock();
+if (cfg.url && cfg.pw) { if (idleExpired()) showLock(); else { unlocked = true; render(); recoverRecordings().then(() => sync(false)); } } else showLock();
 </script>
 </body>
 </html>
