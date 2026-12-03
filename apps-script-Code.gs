@@ -112,6 +112,9 @@ function treatmentSave_(d) {
   return { ok: true, id: id, created: created, number: cN >= 0 ? sh.getRange(row, cN + 1).getValue() : '' };
 }
 
+// new app: add a patient (idempotent on the id number; does not overwrite an existing patient)
+function patientSave_(d) { var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PATIENTS'); if (!sh) return { ok: false, error: 'no PATIENTS sheet' }; var id = String(d.patient_id || '').replace(/\s/g, ''), name = String(d.name || '').trim(), phone = String(d.phone || '').replace(/[^\d+]/g, ''); if (!/^\d{4,12}$/.test(id) || !name) return { ok: false, error: 'bad request' }; var v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).replace(/\s/g, ''); }); var cId = h.indexOf('PATIENT_ID'), cN = h.indexOf('PATIENT_NAME'), cP = h.indexOf('PHONE'), cC = h.indexOf('CREATED_AT'); if (cId < 0 || cN < 0) return { ok: false, error: 'columns missing' }; for (var i = 1; i < v.length; i++) if (String(v[i][cId]).trim() === id) return { ok: true, id: id, created: false }; var nr = []; for (var k = 0; k < h.length; k++) nr.push(''); nr[cId] = id; nr[cN] = name; if (cP >= 0) nr[cP] = phone; if (cC >= 0) nr[cC] = d.at && !isNaN(new Date(d.at).getTime()) ? new Date(d.at) : new Date(); var row = sh.getLastRow() + 1; sh.getRange(row, 1, 1, h.length).setValues([nr]); sh.getRange(row, cId + 1).setNumberFormat('@').setValue(id); if (cP >= 0) sh.getRange(row, cP + 1).setNumberFormat('@').setValue(phone); if (cC >= 0) sh.getRange(row, cC + 1).setNumberFormat('dd/MM/yyyy HH:mm:ss'); return { ok: true, id: id, created: true }; }
+
 // finds a photo quickly: the file id is remembered (CacheService), otherwise walk the known folder path
 // (small folders) and only then fall back to the slow search of the whole Drive by name
 function photoFile_(file) {
@@ -210,6 +213,7 @@ function doPost(e) {
     if (d.action === 'photos') return out_({ ok: true, items: (d.files || []).slice(0, 12).map(function (f) { try { return photo_(String(f || '')); } catch (e) { return { ok: false, error: String(e) }; } }) });
     lock.waitLock(20000);
     if (d.action === 'treatment_save') return out_(treatmentSave_(d));
+  if (d.action === 'patient_save') return out_(patientSave_(d));
     var session = String(d.session || '');
     if (!session) return out_({ ok: false, error: 'חסר מזהה' });
 

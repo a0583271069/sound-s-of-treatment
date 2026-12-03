@@ -154,6 +154,12 @@ $('lockForm').onsubmit = async (ev) => {
 // ---------- data ----------
 function getQ() { try { return JSON.parse(lsGet(QUEUE_KEY) || '[]') || []; } catch (e) { return []; } }
 function setQ(q) { lsSet(QUEUE_KEY, JSON.stringify(q)); }
+// the patients of the Sheet plus the ones created here that are still waiting to be sent
+function allPatients() {
+  const have = new Set(((data && data.patients) || []).map((p) => p.PATIENT_ID));
+  const extra = getQ().filter((x) => x.kind === 'patient' && !have.has(x.patient_id)).map((x) => ({ PATIENT_ID: x.patient_id, PATIENT_NAME: x.name, PHONE: x.phone, CREATED_AT: '', _pending: true }));
+  return ((data && data.patients) || []).concat(extra);
+}
 function newId() { const a = new Uint8Array(4); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(''); }
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 2600); }
 let flushing = false;
@@ -163,7 +169,9 @@ async function flush() {
   flushing = true;
   try {
     for (const it of getQ()) {
-      const j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
+      const j = it.kind === 'patient'
+        ? await call({ action: 'patient_save', patient_id: it.patient_id, name: it.name, phone: it.phone, at: it.at })
+        : await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
       if (!j || !j.ok) break;
       setQ(getQ().filter((x) => x.id !== it.id));
     }
@@ -212,24 +220,27 @@ function render() {
   const nq = getQ().length;
   $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at);
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'newpatient') return renderNewPatient(main);
   if (view.page === 'treatment') return renderTreatment(main);
   if (view.page === 'patient') return renderPatient(main);
   $('title').textContent = 'מטופלים';
   const q = el('input', 'search'); q.type = 'search'; q.placeholder = 'חיפוש לפי שם, טלפון או מספר'; q.value = view.q; q.setAttribute('aria-label', 'חיפוש');
   const list = el('div');
   q.oninput = () => { view.q = q.value; fill(); };
-  main.appendChild(q); main.appendChild(list);
+  const np = el('button', 'btn gold', '+ מטופל חדש'); np.type = 'button'; np.style.width = '100%'; np.style.marginBottom = '12px';
+  np.onclick = () => { view = { page: 'newpatient', id: '', q: view.q }; render(); scrollTo(0, 0); };
+  main.appendChild(np); main.appendChild(q); main.appendChild(list);
   function fill() {
     list.textContent = '';
     const s = view.q.trim().toLowerCase();
-    const ps = data.patients.filter((p) => !s || (p.PATIENT_NAME + ' ' + p.PHONE + ' ' + p.PATIENT_ID).toLowerCase().includes(s))
+    const ps = allPatients().filter((p) => !s || (p.PATIENT_NAME + ' ' + p.PHONE + ' ' + p.PATIENT_ID).toLowerCase().includes(s))
       .sort((a, b) => String(a.PATIENT_NAME).localeCompare(String(b.PATIENT_NAME), 'he'));
     if (!ps.length) { list.appendChild(el('div', 'empty', s ? 'לא נמצא' : 'אין מטופלים')); return; }
     ps.forEach((p) => {
       const nt = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).length;
       const b = el('button', 'row'); b.type = 'button';
       const box = el('div'); box.appendChild(el('div', 'nm', p.PATIENT_NAME || '(ללא שם)'));
-      box.appendChild(el('div', 'sub', [p.PHONE, nt ? nt + ' טיפולים' : 'אין טיפולים'].filter(Boolean).join(' · ')));
+      box.appendChild(el('div', 'sub', [p.PHONE, nt ? nt + ' טיפולים' : 'אין טיפולים', p._pending ? 'ממתין לשליחה' : ''].filter(Boolean).join(' · ')));
       b.appendChild(box); b.appendChild(el('span', 'arrow', '‹'));
       b.onclick = () => { view = { page: 'patient', id: p.PATIENT_ID, q: view.q }; render(); scrollTo(0, 0); };
       list.appendChild(b);
@@ -239,7 +250,7 @@ function render() {
 }
 
 function renderPatient(main) {
-  const p = data.patients.find((x) => x.PATIENT_ID === view.id);
+  const p = allPatients().find((x) => x.PATIENT_ID === view.id);
   $('title').textContent = p ? (p.PATIENT_NAME || 'מטופל') : 'מטופל';
   const back = el('button', 'back', '› חזרה לרשימה'); back.type = 'button';
   back.onclick = () => { view.page = 'list'; render(); };
@@ -263,15 +274,41 @@ function renderPatient(main) {
   main.appendChild(el('div', 'sec', 'טיפולים'));
   const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
   const box = el('div', 'card');
-  const pend = getQ().filter((x) => x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
+  const pend = getQ().filter((x) => x.kind !== 'patient' && x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
   pend.slice().reverse().forEach((x) => { const r = el('div', 'tr'); r.appendChild(el('b', null, 'טיפול חדש')); r.appendChild(el('span', 'pend', 'ממתין לשליחה')); box.appendChild(r); });
   if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
   ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, shortDate(t.DATE))); box.appendChild(r); });
   main.appendChild(box);
 }
 
+function renderNewPatient(main) {
+  $('title').textContent = 'מטופל חדש';
+  const back = el('button', 'back', '› ביטול'); back.type = 'button';
+  back.onclick = () => { view = { page: 'list', id: '', q: view.q }; render(); };
+  main.appendChild(back);
+  const mk = (label, type, mode) => { const f = el('div', 'field'); f.appendChild(el('label', null, label)); const i = el('input', 'search'); i.type = type; if (mode) i.inputMode = mode; i.style.marginBottom = '0'; f.appendChild(i); main.appendChild(f); return i; };
+  const iid = mk('תעודת זהות (מספר מטופל)', 'text', 'numeric');
+  const inm = mk('שם מלא', 'text');
+  const iph = mk('טלפון', 'tel', 'tel');
+  const save = el('button', 'btn gold', 'שמור מטופל'); save.type = 'button'; save.style.width = '100%';
+  save.onclick = async () => {
+    const id = iid.value.replace(/\s/g, ''), name = inm.value.trim(), phone = iph.value.replace(/[^\d+]/g, '');
+    if (!/^\d{4,12}$/.test(id)) { alert('מספר המטופל צריך להיות ספרות בלבד (4-12 ספרות)'); return; }
+    if (!name) { alert('חסר שם'); return; }
+    if (allPatients().some((x) => x.PATIENT_ID === id)) { alert('מטופל עם המספר הזה כבר קיים'); view = { page: 'patient', id, q: view.q }; render(); return; }
+    save.disabled = true;
+    const q = getQ().filter((x) => !(x.kind === 'patient' && x.patient_id === id));
+    q.push({ kind: 'patient', id: 'P' + id, patient_id: id, name, phone, at: new Date().toISOString() });
+    setQ(q);                              // saved on the device first, like a treatment
+    view = { page: 'patient', id, q: '' }; render();
+    if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.kind === 'patient' && x.patient_id === id) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
+    render();
+  };
+  main.appendChild(save);
+}
+
 function renderTreatment(main) {
-  const p = data.patients.find((x) => x.PATIENT_ID === view.id);
+  const p = allPatients().find((x) => x.PATIENT_ID === view.id);
   $('title').textContent = 'טיפול חדש';
   const back = el('button', 'back', '› ביטול'); back.type = 'button';
   back.onclick = () => { view.page = 'patient'; render(); };
