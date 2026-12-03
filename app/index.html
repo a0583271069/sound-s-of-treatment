@@ -224,7 +224,9 @@ function intakeLink(p, fromApp) {
   u.searchParams.set('from', 'app');
   return u.href;
 }
-function intakeMsg(p) { return 'שלום, לפני הטיפול נא למלא את השאלון הרפואי. תודה, ניסים קטנים\n' + intakeLink(p); }
+function intakeMsg(p) { return 'שלום, לפני הטיפול נא למלא את השאלון הרפואי בקישור. שימו לב: אם השאלון לא ימולא מראש, חלק מזמן הטיפול היקר יוקדש למילויו אצלי בקליניקה. תודה, ניסים קטנים\n' + intakeLink(p); }
+const MAIL_SUBJ = 'שאלון רפואי - ניסים קטנים';
+function mailLink(email, p) { return 'mailto:' + email + '?subject=' + encodeURIComponent(MAIL_SUBJ) + '&body=' + encodeURIComponent(intakeMsg(p)); }
 function healthCard(p) {
   const c = el('div', 'card');
   c.appendChild(el('div', 'v', 'השאלון הרפואי עדיין לא מולא'));
@@ -232,7 +234,7 @@ function healthCard(p) {
   const b = el('div', 'btns'); b.style.marginTop = '12px';
   const open = el('a', 'btn gold', 'מלא עכשיו כאן'); open.href = intakeLink(p, true); b.appendChild(open);
   if (p.PHONE) { const w = el('a', 'btn', 'שלח ב-WhatsApp'); w.href = waLink(p.PHONE, intakeMsg(p)); w.target = '_blank'; w.rel = 'noopener'; b.appendChild(w); }
-  if (p.EMAIL) { const m = el('a', 'btn', 'שלח במייל'); m.href = 'mailto:' + encodeURIComponent(p.EMAIL).replace('%40', '@') + '?subject=' + encodeURIComponent('שאלון רפואי - ניסים קטנים') + '&body=' + encodeURIComponent(intakeMsg(p)); b.appendChild(m); }
+  if (p.EMAIL) { const m = el('a', 'btn', 'שלח במייל'); m.href = mailLink(p.EMAIL, p); b.appendChild(m); }
   const r = el('button', 'btn ghost', 'בדוק אם מולא'); r.type = 'button'; r.onclick = () => sync(true); b.appendChild(r);
   c.appendChild(b);
   return c;
@@ -246,6 +248,7 @@ function render() {
   const nq = getQ().length;
   $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at);
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'sendform') return renderSendForm(main);
   if (view.page === 'newpatient') return renderNewPatient(main);
   if (view.page === 'treatment') return renderTreatment(main);
   if (view.page === 'patient') return renderPatient(main);
@@ -255,7 +258,9 @@ function render() {
   q.oninput = () => { view.q = q.value; fill(); };
   const np = el('button', 'btn gold', '+ מטופל חדש'); np.type = 'button'; np.style.width = '100%'; np.style.marginBottom = '12px';
   np.onclick = () => { view = { page: 'newpatient', id: '', q: view.q }; render(); scrollTo(0, 0); };
-  main.appendChild(np); main.appendChild(q); main.appendChild(list);
+  const sf = el('button', 'btn', 'שלח שאלון רפואי'); sf.type = 'button'; sf.style.width = '100%'; sf.style.marginBottom = '12px';
+  sf.onclick = () => { view = { page: 'sendform', id: '', q: view.q }; render(); scrollTo(0, 0); };
+  main.appendChild(np); main.appendChild(sf); main.appendChild(q); main.appendChild(list);
   function fill() {
     list.textContent = '';
     const s = view.q.trim().toLowerCase();
@@ -309,6 +314,30 @@ function renderPatient(main) {
   if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
   ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, shortDate(t.DATE))); box.appendChild(r); });
   main.appendChild(box);
+}
+
+// send the questionnaire to someone who is not in the app yet: only a phone or an email is needed; the answers create the patient
+function renderSendForm(main) {
+  $('title').textContent = 'שליחת שאלון';
+  const back = el('button', 'back', '› חזרה'); back.type = 'button';
+  back.onclick = () => { view = { page: 'list', id: '', q: view.q }; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'k', 'מספיק טלפון או מייל. המטופל ימלא את כל הפרטים בעצמו, והוא יופיע ברשימה אחרי סנכרון.'));
+  const mk = (label, type, mode) => { const f = el('div', 'field'); f.appendChild(el('label', null, label)); const i = el('input', 'search'); i.type = type; if (mode) i.inputMode = mode; i.style.marginBottom = '0'; f.appendChild(i); main.appendChild(f); return i; };
+  const iph = mk('טלפון', 'tel', 'tel');
+  const iem = mk('אימייל', 'email', 'email'); iem.dir = 'ltr';
+  const b = el('div', 'btns');
+  const w = el('a', 'btn gold', 'שלח ב-WhatsApp'); w.target = '_blank'; w.rel = 'noopener';
+  const m = el('a', 'btn', 'שלח במייל');
+  b.appendChild(w); b.appendChild(m); main.appendChild(b);
+  const upd = () => {
+    const ph = iph.value.replace(/[^\d+]/g, ''), em = iem.value.trim();
+    const okEm = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em);
+    w.hidden = ph.replace(/\D/g, '').length < 9; m.hidden = !okEm;
+    if (!w.hidden) w.href = waLink(ph, intakeMsg({}));
+    if (okEm) m.href = mailLink(em, {});
+  };
+  iph.oninput = upd; iem.oninput = upd; upd();
 }
 
 function renderNewPatient(main) {
