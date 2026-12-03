@@ -49,7 +49,7 @@ function listData_() {
   var sh = ss.getSheetByName('TREATMENTS');
   if (!sh || sh.getLastRow() < 2) return { ok: true, treatments: [] };
   var v = sh.getDataRange().getDisplayValues(), h = v[0], res = [];
-  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
+  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
   var ix = cols.map(function (c) { return h.indexOf(c); });
   for (var i = 1; i < v.length; i++) {
     var o = {};

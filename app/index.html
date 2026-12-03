@@ -43,6 +43,14 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 .k { color: var(--olive); font-size: 14px; }
 .v { font-size: 19px; margin-bottom: 8px; word-break: break-word; }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+.trb { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 4px; min-height: 52px; text-align: right; cursor: pointer; font: inherit; }
+.trb b { color: var(--teal); }
+.trb .arrow { color: var(--gold); font-size: 20px; }
+.pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pgrid figure { margin: 0; }
+.pgrid figure.big { grid-column: 1 / -1; }
+.pgrid img { width: 100%; border-radius: 10px; display: block; }
+.pgrid figcaption { font-size: 13px; color: var(--olive); margin-top: 2px; }
 .tr { display: flex; justify-content: space-between; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
 .tr:last-child { border-bottom: 0; }
 .tr b { color: var(--teal); }
@@ -101,7 +109,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '7';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '8';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -249,6 +257,7 @@ function render() {
   const nq = getQ().length;
   $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at) + ' · גרסה ' + APP_VER;
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'treatmentview') return renderTreatmentView(main);
   if (view.page === 'sendform') return renderSendForm(main);
   if (view.page === 'newpatient') return renderNewPatient(main);
   if (view.page === 'treatment') return renderTreatment(main);
@@ -313,7 +322,12 @@ function renderPatient(main) {
   const pend = getQ().filter((x) => x.kind !== 'patient' && x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
   pend.slice().reverse().forEach((x) => { const r = el('div', 'tr'); r.appendChild(el('b', null, 'טיפול חדש')); r.appendChild(el('span', 'pend', 'ממתין לשליחה')); box.appendChild(r); });
   if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
-  ts.forEach((t) => { const r = el('div', 'tr'); const l = el('b', null, 'טיפול ' + t.TREATMENT_NUMBER); r.appendChild(l); r.appendChild(el('span', null, shortDate(t.DATE))); box.appendChild(r); });
+  ts.forEach((t) => {
+    const r = el('button', 'trb'); r.type = 'button';
+    r.appendChild(el('b', null, 'טיפול ' + t.TREATMENT_NUMBER)); r.appendChild(el('span', null, shortDate(t.DATE))); r.appendChild(el('span', 'arrow', '‹'));
+    r.onclick = () => { view = { page: 'treatmentview', id: p.PATIENT_ID, tid: t.Treatment_ID, q: view.q }; render(); scrollTo(0, 0); };
+    box.appendChild(r);
+  });
   main.appendChild(box);
 }
 
@@ -371,16 +385,69 @@ function renderNewPatient(main) {
   main.appendChild(save);
 }
 
+// a treatment as the Sheet has it, with the changes of this device that are still waiting to be sent laid over it
+function mergedTreatment(id) {
+  const t = Object.assign({}, (data && data.treatments.find((x) => x.Treatment_ID === id)) || {});
+  const w = getQ().find((x) => x.kind !== 'patient' && x.id === id);
+  if (w) { t.COMPLAINT_CHANGE = w.complaint; t.PAIN_BEFORE = w.pain === '' || w.pain == null ? '' : String(w.pain); t.END_NOTE = w.end_note; }
+  return t;
+}
+const PHOTO_LABELS = [['PHOTO_FRONT', 'לפני - חזית'], ['PHOTO_LEFT', 'לפני - שמאל'], ['PHOTO_BACK', 'לפני - אחור'], ['PHOTO_RIGHT', 'לפני - ימין'], ['AFTER_FRONT', 'אחרי - חזית'], ['AFTER_LEFT', 'אחרי - שמאל'], ['AFTER_BACK', 'אחרי - אחור'], ['AFTER_RIGHT', 'אחרי - ימין']];
+function renderTreatmentView(main) {
+  const p = allPatients().find((x) => x.PATIENT_ID === view.id);
+  const t = mergedTreatment(view.tid);
+  $('title').textContent = 'טיפול ' + (t.TREATMENT_NUMBER || '');
+  const back = el('button', 'back', '› חזרה למטופל'); back.type = 'button';
+  back.onclick = () => { view = { page: 'patient', id: view.id, q: view.q }; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'sec', p ? p.PATIENT_NAME : ''));
+  const card = el('div', 'card');
+  [['תאריך', shortDate(t.DATE)], ['מה השתנה בתלונה', t.COMPLAINT_CHANGE], ['כאב לפני הטיפול (0-10)', t.PAIN_BEFORE], ['שורת סיום', t.END_NOTE]].forEach(([k, v]) => {
+    card.appendChild(el('div', 'k', k)); card.appendChild(el('div', 'v', v || '-'));
+  });
+  main.appendChild(card);
+  const btns = el('div', 'btns');
+  const ed = el('button', 'btn gold', 'עריכה'); ed.type = 'button';
+  ed.onclick = () => { view = { page: 'treatment', id: view.id, tid: view.tid, edit: true, q: view.q }; render(); scrollTo(0, 0); };
+  btns.appendChild(ed);
+  const files = PHOTO_LABELS.filter(([c]) => t[c]);
+  const grid = el('div', 'pgrid');
+  if (files.length) {
+    const sp = el('button', 'btn', 'הצג תמונות (' + files.length + ')'); sp.type = 'button';
+    sp.onclick = async () => {
+      sp.disabled = true; sp.textContent = 'טוען…';
+      let bad = 0;
+      for (let k = 0; k < files.length; k += 3) {
+        const part = files.slice(k, k + 3);
+        try {
+          const j = await call({ action: 'photos', files: part.map(([c]) => t[c]) });
+          part.forEach(([c, label], i) => {
+            const it = j && j.ok && j.items && j.items[i];
+            if (!it || !it.ok) { bad++; return; }
+            const f = el('figure'); const im = el('img'); im.src = 'data:' + it.mime + ';base64,' + it.data; im.alt = label;
+            f.appendChild(im); f.appendChild(el('figcaption', null, label)); f.onclick = () => f.classList.toggle('big'); grid.appendChild(f);
+          });
+        } catch (e) { bad += part.length; }
+      }
+      sp.remove();
+      if (bad) main.appendChild(el('div', 'k', bad + ' תמונות לא נטענו (בדוק חיבור)'));
+    };
+    btns.appendChild(sp);
+  }
+  main.appendChild(btns); main.appendChild(grid);
+}
+
 function renderTreatment(main) {
   const p = allPatients().find((x) => x.PATIENT_ID === view.id);
-  $('title').textContent = 'טיפול חדש';
+  const ex = view.edit ? mergedTreatment(view.tid) : null;
+  $('title').textContent = ex ? 'עריכת טיפול' : 'טיפול חדש';
   const back = el('button', 'back', '› ביטול'); back.type = 'button';
-  back.onclick = () => { view.page = 'patient'; render(); };
+  back.onclick = () => { view.page = ex ? 'treatmentview' : 'patient'; render(); };
   main.appendChild(back);
   main.appendChild(el('div', 'sec', p ? p.PATIENT_NAME : ''));
   const at = new Date();
   main.appendChild(el('div', 'k', 'תאריך'));
-  main.appendChild(el('div', 'v', at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
+  main.appendChild(el('div', 'v', ex ? shortDate(ex.DATE) : at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
   let pain = '';
   const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'מה השתנה בתלונה מאז הטיפול הקודם'));
   const t1 = el('textarea', 'inp'); f1.appendChild(t1); main.appendChild(f1);
@@ -388,6 +455,7 @@ function renderTreatment(main) {
   const pb = el('div', 'pain');
   for (let i = 0; i <= 10; i++) { const b = el('button', null, String(i)); b.type = 'button'; b.onclick = () => { pain = pain === i ? '' : i; [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }; pb.appendChild(b); }
   f2.appendChild(pb); main.appendChild(f2);
+  if (ex) { t1.value = ex.COMPLAINT_CHANGE || ''; pain = ex.PAIN_BEFORE === '' || ex.PAIN_BEFORE == null || isNaN(Number(ex.PAIN_BEFORE)) ? '' : Number(ex.PAIN_BEFORE); [...pb.children].forEach((c, k) => c.classList.toggle('on', pain === k)); }
   const f3 = el('div', 'field'); f3.appendChild(el('label', null, 'שורת סיום (תוצג בתחילת הטיפול הבא)'));
   const t3 = el('textarea', 'inp'); f3.appendChild(t3); main.appendChild(f3);
   const save = el('button', 'btn gold', 'שמור טיפול'); save.type = 'button'; save.style.width = '100%';
@@ -396,10 +464,11 @@ function renderTreatment(main) {
     const q = getQ().filter((x) => x.id !== view.tid);
     q.push({ id: view.tid, patient_id: view.id, at: at.toISOString(), complaint: t1.value.trim(), pain: pain, end_note: t3.value.trim() });
     setQ(q);                              // saved on the device first: nothing is lost if the connection drops now
-    view.page = 'patient'; render();
+    view.page = ex ? 'treatmentview' : 'patient'; render();
     if (navigator.onLine) { await flush(); toast(getQ().some((x) => x.id === view.tid) ? 'נשמר במכשיר, יישלח כשיש חיבור' : 'נשמר'); await sync(false); } else toast('נשמר במכשיר, יישלח כשיש חיבור');
     render();
   };
+  if (ex) t3.value = ex.END_NOTE || '';
   main.appendChild(save);
 }
 
