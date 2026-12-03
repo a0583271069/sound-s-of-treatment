@@ -213,16 +213,18 @@ function shortDate(s) { const m = /^(\d\d\/\d\d\/\d{4}) (\d\d:\d\d)/.exec(String
 function waLink(phone, text) { const d = String(phone || '').replace(/\D/g, ''); if (!d) return ''; return 'https://wa.me/' + (d.startsWith('0') ? '972' + d.slice(1) : d) + (text ? '?text=' + encodeURIComponent(text) : ''); }
 // the medical questionnaire is filled (the Form script writes 'uploaded' into HEALTH_FILE; the column name has a space in it)
 function healthOk(p) { return Object.keys(p).some((k) => k.replace(/\s/g, '') === 'HEALTH_FILE' && String(p[k]).trim() !== ''); }
+// the link that is SENT (WhatsApp / mail) is the plain page: no personal data in it. Only the "fill it here" button, which stays on this device, fills the fields in.
 function intakeLink(p, fromApp) {
   const u = new URL('../intake.html', location.href);
+  if (!fromApp) return u.href;
   u.searchParams.set('id', p.PATIENT_ID);
   if (p.PATIENT_NAME) u.searchParams.set('name', p.PATIENT_NAME);
   if (p.PHONE) u.searchParams.set('phone', String(p.PHONE).replace(/\D/g, ''));
   if (p.EMAIL) u.searchParams.set('email', p.EMAIL);
-  if (fromApp) u.searchParams.set('from', 'app');
+  u.searchParams.set('from', 'app');
   return u.href;
 }
-function intakeMsg(p) { return 'שלום' + (p.PATIENT_NAME ? ' ' + p.PATIENT_NAME : '') + ', לפני הטיפול נא למלא את השאלון הרפואי. תודה, ניסים קטנים\n' + intakeLink(p); }
+function intakeMsg(p) { return 'שלום, לפני הטיפול נא למלא את השאלון הרפואי. תודה, ניסים קטנים\n' + intakeLink(p); }
 function healthCard(p) {
   const c = el('div', 'card');
   c.appendChild(el('div', 'v', 'השאלון הרפואי עדיין לא מולא'));
