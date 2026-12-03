@@ -101,6 +101,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
+const APP_VER = '7';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -246,7 +247,7 @@ function render() {
   $('stat').textContent = off ? 'לא מקוון' : 'מקוון';
   $('stat').className = off ? 'off' : '';
   const nq = getQ().length;
-  $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at);
+  $('stat2').textContent = (nq ? 'ממתינים לשליחה: ' + nq + ' · ' : '') + 'עודכן: ' + fmtAt(data && data.at) + ' · גרסה ' + APP_VER;
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
   if (view.page === 'sendform') return renderSendForm(main);
   if (view.page === 'newpatient') return renderNewPatient(main);

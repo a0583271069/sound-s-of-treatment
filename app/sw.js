@@ -1,6 +1,6 @@
 // Offline shell: the app files are cached, so the app opens without a connection.
 // Patient data is NOT cached here (it lives in the app's own storage, see index.html); calls to the Apps Script always go to the network.
-const CACHE = 'nk-app-v2';
+const CACHE = 'nk-app-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './app-icon-192.png', './app-icon-512.png', '../logo.png'];
 
 self.addEventListener('install', (e) => {
