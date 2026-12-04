@@ -118,7 +118,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '11';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '12';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -638,8 +638,8 @@ function renderTreatment(main) {
   if (prevNote) { const q = el('div', 'quote'); q.appendChild(el('div', 'k', 'שורת סיום מהטיפול הקודם')); q.appendChild(el('div', 'v', prevNote)); form.appendChild(q); }
   let pain = '';
   let t1 = null;
-  if (!first) {   // "what changed since the last treatment" only makes sense from the second treatment on
-    const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'מה השתנה בתלונה מאז הטיפול הקודם'));
+  {   // first treatment: the complaint he came with; from the second on: what changed since the last treatment and how he felt after it
+    const f1 = el('div', 'field'); f1.appendChild(el('label', null, first ? 'התלונה שבגללה הגיע' : 'מה השתנה מאז הטיפול הקודם ואיך הרגיש אחריו'));
     t1 = el('textarea', 'inp'); f1.appendChild(t1); form.appendChild(f1);
   }
   const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'כאב לפני הטיפול (0-10)'));
