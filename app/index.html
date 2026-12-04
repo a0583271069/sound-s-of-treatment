@@ -54,6 +54,19 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 .rec { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rec .timer { font-size: 26px; font-weight: 700; color: #b3261e; font-variant-numeric: tabular-nums; }
 .btn.red { background: #b3261e; color: #fff; }
+.rrow { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.rrow.miss { border-color: var(--gold); background: #fffaf0; }
+.rrow .nm { font-weight: 700; color: var(--teal); margin-bottom: 6px; }
+.rrow .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rrow .sd small { display: block; color: var(--olive); margin-bottom: 3px; font-weight: 700; }
+.rrow select { width: 100%; font: inherit; padding: 8px 6px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; margin-bottom: 4px; }
+.rrow select.bad { border-color: #b3261e; color: #b3261e; }
+.rrow select.good { border-color: var(--olive); }
+.ovl { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.ovl .bx { background: #fff; border-radius: 14px; max-width: 560px; width: 100%; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+.ovl .hd { font-weight: 700; font-size: 18px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.ovl .ls { overflow: auto; padding: 10px 16px; line-height: 1.7; }
+.ovl .ft { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); }
 .quote { background: var(--cream2); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
 .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .pgrid figure { margin: 0; }
@@ -118,7 +131,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '13';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '14';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -219,7 +232,9 @@ async function flush() {
         if (!b) j = { ok: true };   // the file is gone from this device: nothing left to send
         else j = await call(it.kind === 'photo' ? { action: 'photo_upload', id: it.tid, col: it.col, data: await blobToB64(b) } : { action: 'rec_upload', id: it.tid, ext: it.ext, mime: it.mime, data: await blobToB64(b) });
         if (j && j.ok && b) IDB.del(it.blob).catch(() => {});
-      } else j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
+      } else if (it.kind === 'result') j = await call({ action: 'result_save', id: it.tid, rk: it.rk, key: it.key, side: it.side, res: it.res, fix: it.fix, how: it.how || '' });
+      else j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
+      if (j && !j.ok && it.kind === 'result' && j.error === 'bad request') j = { ok: true };   // a mark the server will never accept must not block the queue
       if (!j || !j.ok) break;
       setQ(getQ().filter((x) => !(x.id === it.id && x.rev === it.rev)));
     }
@@ -316,11 +331,13 @@ function fmtSec(n) { const m = Math.floor(n / 60), s = n % 60; return (m < 10 ? 
 function render() {
   trackHistory();
   const open = document.querySelector('[data-tform]');
-  if (open && view.page === 'treatment' && open.getAttribute('data-tform') === view.tid) { statusLines(); return; }   // only the status bar changes
+  if (open && view.page === 'treatment' && open.getAttribute('data-tform') === view.tid) { statusLines(); return; }
+  if (view.page === 'results' && document.querySelector('[data-results]')) { statusLines(); return; }   // only the status bar changes
   const main = $('main'); main.textContent = '';
   const off = !navigator.onLine;
   statusLines();
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'results') return renderResults(main);
   if (view.page === 'treatmentview') return renderTreatmentView(main);
   if (view.page === 'sendform') return renderSendForm(main);
   if (view.page === 'newpatient') return renderNewPatient(main);
@@ -465,15 +482,19 @@ function renderTreatmentView(main) {
   main.appendChild(back);
   main.appendChild(el('div', 'sec', p ? p.PATIENT_NAME : ''));
   const card = el('div', 'card');
-  [['תאריך', shortDate(t.DATE)], ['מה השתנה בתלונה', t.COMPLAINT_CHANGE], ['כאב לפני הטיפול (0-10)', t.PAIN_BEFORE], ['שורת סיום', t.END_NOTE]].forEach(([k, v]) => {
+  [['תאריך', shortDate(t.DATE)], [Number(t.TREATMENT_NUMBER) === 1 ? 'התלונה שבגללה הגיע' : 'מה השתנה מאז הטיפול הקודם ואיך הרגיש אחריו', t.COMPLAINT_CHANGE], ['כאב לפני הטיפול (0-10)', t.PAIN_BEFORE], ['שורת סיום', t.END_NOTE]].forEach(([k, v]) => {
     card.appendChild(el('div', 'k', k)); card.appendChild(el('div', 'v', v || '-'));
   });
   const wr = getQ().find((x) => x.kind === 'rec' && x.tid === view.tid), wp = getQ().filter((x) => x.kind === 'photo' && x.tid === view.tid).length;
   card.appendChild(el('div', 'k', 'הקלטה')); card.appendChild(el('div', 'v', wr ? 'ממתינה לשליחה' : t.RECORDING ? (t.REC_STATE || 'נשלחה, ממתינה לעיבוד') : '-'));
   if (wp) { card.appendChild(el('div', 'k', 'תמונות')); card.appendChild(el('div', 'v', wp + ' ממתינות לשליחה')); }
+  if (t.REC_CHECK) { card.appendChild(el('div', 'k', 'מה שהזיהוי לא קלט (לבדוק)')); const rc = el('div', 'v', t.REC_CHECK); rc.style.whiteSpace = 'pre-wrap'; card.appendChild(rc); }
   main.appendChild(card);
   const btns = el('div', 'btns');
-  const ed = el('button', 'btn gold', 'עריכה'); ed.type = 'button';
+  const rb = el('button', 'btn gold', 'תוצאות הבדיקה: סימון שרירים ועצבים'); rb.type = 'button';
+  rb.onclick = () => { view = { page: 'results', id: view.id, tid: view.tid, q: view.q }; render(); scrollTo(0, 0); };
+  btns.appendChild(rb);
+  const ed = el('button', 'btn', 'עריכה'); ed.type = 'button';
   ed.onclick = () => { view = { page: 'treatment', id: view.id, tid: view.tid, edit: true, q: view.q }; render(); scrollTo(0, 0); };
   btns.appendChild(ed);
   const files = PHOTO_LABELS.filter(([c]) => t[c]);
@@ -501,6 +522,91 @@ function renderTreatmentView(main) {
     btns.appendChild(sp);
   }
   main.appendChild(btns); main.appendChild(grid);
+}
+
+// ---------- results of a treatment: every muscle and nerve, right and left, with the pop-up of what was not marked ----------
+let RESD = null;   // { tid, data, err }
+const RES_LIST = ['', 'עובד', 'לא עובד', 'לא נבדק'];
+function resItem(rk, it, side) { const r = side === 'right'; return { res: r ? it.rr : it.rl, fix: r ? it.fr : it.fl, how: r ? it.hr : it.hl }; }
+function resSet(it, side, v) { if (side === 'right') { it.rr = v.res; it.fr = v.fix; it.hr = v.how; } else { it.rl = v.res; it.fl = v.fix; it.hl = v.how; } }
+function missingNow(d) {
+  const ms = d.muscles.filter((m) => !m.rr && !m.rl), ns = d.nerves.filter((n) => !n.rr && !n.rl), nf = [];
+  d.muscles.concat(d.nerves).forEach((it) => { ['right', 'left'].forEach((sd) => { const v = resItem('', it, sd); if (v.res === 'לא עובד' && !v.fix) nf.push((it.he || ('עצב ' + it.k)) + ' ' + (sd === 'right' ? 'ימין' : 'שמאל')); }); });
+  return { ms, ns, nf };
+}
+function showMissPopup(d, onGo) {
+  const old = document.getElementById('missModal'); if (old) old.remove();
+  const r = missingNow(d), chk = (mergedTreatment(view.tid).REC_CHECK || '').split('\n').filter(Boolean);
+  if (!r.ms.length && !r.ns.length && !r.nf.length && !chk.length) return;
+  const ov = el('div', 'ovl'); ov.id = 'missModal';
+  const bx = el('div', 'bx'), tp = [];
+  if (r.ms.length || r.ns.length) tp.push('לא סומנו ' + r.ms.length + ' שרירים ו-' + r.ns.length + ' עצבים');
+  if (r.nf.length) tp.push(r.nf.length + ' בעיות בלי תשובה אם תוקן');
+  if (chk.length) tp.push(chk.length + ' דברים שהזיהוי לא קלט');
+  bx.appendChild(el('div', 'hd', 'שים לב: ' + tp.join(', ')));
+  const ls = el('div', 'ls');
+  chk.forEach((c) => ls.appendChild(el('div', null, '• ' + c)));
+  r.nf.forEach((c) => ls.appendChild(el('div', null, '• בעיה בלי תשובה (תוקן / לא תוקן?): ' + c)));
+  r.ns.forEach((n) => ls.appendChild(el('div', null, '• עצב ' + n.k + (n.m ? ' (' + n.m + ')' : ''))));
+  r.ms.forEach((m) => ls.appendChild(el('div', null, '• ' + m.he)));
+  bx.appendChild(ls);
+  const ft = el('div', 'ft'), b1 = el('button', 'btn gold', 'לסימון'); b1.type = 'button'; b1.onclick = () => { ov.remove(); if (onGo) onGo(); };
+  ft.appendChild(b1); bx.appendChild(ft); ov.appendChild(bx); document.body.appendChild(ov);
+}
+async function loadResults() {
+  RESD = { tid: view.tid, data: null, err: '' };
+  try {
+    const j = await call({ action: 'results', id: view.tid });
+    if (!j || !j.ok) throw new Error('no data');
+    getQ().filter((x) => x.kind === 'result' && x.tid === view.tid).forEach((q) => { const arr = q.rk === 'muscle' ? j.muscles : j.nerves, it = arr.find((a) => a.k === q.key); if (it) resSet(it, q.side, { res: q.res, fix: q.fix, how: q.how || '' }); });
+    RESD.data = j;
+  } catch (e) { RESD.err = navigator.onLine ? 'הנתונים לא נטענו, נסה שוב' : 'אין חיבור: התוצאות נטענות רק כשיש רשת'; }
+  if (view.page === 'results') render();
+}
+function renderResults(main) {
+  const p = allPatients().find((x) => x.PATIENT_ID === view.id), t = mergedTreatment(view.tid);
+  $('title').textContent = 'תוצאות טיפול ' + (t.TREATMENT_NUMBER || '');
+  const back = el('button', 'back', '› חזרה לטיפול'); back.type = 'button';
+  back.onclick = () => { view = { page: 'treatmentview', id: view.id, tid: view.tid, q: view.q }; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'sec', (p ? p.PATIENT_NAME : '') + ' · טיפול ' + (t.TREATMENT_NUMBER || '')));
+  const box = el('div'); box.setAttribute('data-results', view.tid); main.appendChild(box);
+  if (!RESD || RESD.tid !== view.tid) { box.appendChild(el('div', 'k', 'טוען…')); loadResults(); return; }
+  if (!RESD.data) { box.appendChild(el('div', 'k', RESD.err || 'טוען…')); if (RESD.err) { const rt = el('button', 'btn', 'נסה שוב'); rt.type = 'button'; rt.onclick = () => { RESD = null; render(); }; box.appendChild(rt); } return; }
+  const d = RESD.data, tid = view.tid;
+  const opt = (sel, arr, cur) => { arr.forEach((a) => { const o = el('option', null, a || '—'); o.value = a; sel.appendChild(o); }); sel.value = cur || ''; };
+  const drawRow = (rk, it, row) => {
+    row.textContent = '';
+    const miss = !it.rr && !it.rl; row.className = 'rrow' + (miss ? ' miss' : '');
+    row.appendChild(el('div', 'nm', rk === 'muscle' ? it.he : 'עצב ' + it.k + (it.m ? ' · ' + it.m : '')));
+    const sides = el('div', 'sides');
+    ['right', 'left'].forEach((sd) => {
+      const v = resItem(rk, it, sd), sdv = el('div', 'sd'); sdv.appendChild(el('small', null, sd === 'right' ? 'ימין' : 'שמאל'));
+      const save = (nv) => { resSet(it, sd, nv); qUpsert({ kind: 'result', id: 'rs:' + tid + ':' + rk + ':' + it.k + ':' + sd, tid, rk, key: it.k, side: sd, res: nv.res, fix: nv.fix, how: nv.how }); flush(); drawRow(rk, it, row); };
+      const s1 = el('select'); opt(s1, RES_LIST, v.res); s1.className = v.res === 'לא עובד' ? 'bad' : v.res === 'עובד' ? 'good' : '';
+      s1.onchange = () => save({ res: s1.value, fix: s1.value === 'לא עובד' ? v.fix : '', how: s1.value === 'לא עובד' ? v.how : '' });
+      sdv.appendChild(s1);
+      if (v.res === 'לא עובד') {
+        const s2 = el('select'); opt(s2, ['', 'תוקן', 'לא תוקן'], v.fix); if (!v.fix) s2.className = 'bad';
+        s2.onchange = () => save({ res: v.res, fix: s2.value, how: s2.value === 'תוקן' ? v.how : '' });
+        sdv.appendChild(s2);
+        if (rk === 'muscle' && v.fix === 'תוקן' && d.corr.length) {
+          const s3 = el('select'); opt(s3, [''].concat(d.corr), v.how); s3.onchange = () => save({ res: v.res, fix: v.fix, how: s3.value });
+          sdv.appendChild(s3);
+        }
+      }
+      sides.appendChild(sdv);
+    });
+    row.appendChild(sides);
+  };
+  if (!d.muscles.length && !d.nerves.length) { box.appendChild(el('div', 'k', 'שורות התוצאות של הטיפול עוד לא נוצרו. נסה שוב בעוד דקה.')); const rt = el('button', 'btn', 'נסה שוב'); rt.type = 'button'; rt.onclick = () => { RESD = null; render(); }; box.appendChild(rt); return; }
+  const sum = el('div', 'k'); box.appendChild(sum);
+  const upd = () => { const r = missingNow(d); sum.textContent = 'לא סומנו: ' + r.ms.length + ' שרירים, ' + r.ns.length + ' עצבים' + (r.nf.length ? ' · ' + r.nf.length + ' בעיות בלי "תוקן / לא תוקן"' : ''); };
+  upd();
+  const sec = (title, rk, arr) => { box.appendChild(el('div', 'sec', title)); arr.forEach((it) => { const row = el('div'); drawRow(rk, it, row); const orig = row.onchange; box.appendChild(row); }); };
+  sec('עצבים', 'nerve', d.nerves); sec('שרירים', 'muscle', d.muscles);
+  box.addEventListener('change', upd);
+  if (!d.shown) { d.shown = true; showMissPopup(d, () => { const m = box.querySelector('.rrow.miss'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
 }
 
 // ---------- the voice recorder: AAC, the format the AI Studio / Gemini processing already reads ----------
