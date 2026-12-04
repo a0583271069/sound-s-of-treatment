@@ -118,7 +118,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '12';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '13';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -652,9 +652,13 @@ function renderTreatment(main) {
   const t3 = el('textarea', 'inp');
   const persist = () => qUpsert({ id: tid, patient_id: view.id, at: at.toISOString(), complaint: t1 ? t1.value.trim() : (ex ? ex.COMPLAINT_CHANGE || '' : ''), pain: pain, end_note: t3.value.trim() });
 
-  // photos: the first treatment and every fifth
-  if (first || num % 5 === 0) {
-    const card = el('div', 'card'); card.appendChild(el('div', 'v', 'תמונות'));
+  // photos: always possible, before and after from 4 sides. The 1st treatment and every 5th (5, 10, 15...) need the 4 'before' photos before the recording can start
+  const mustPhotos = first || num % 5 === 0;
+  const havePhoto = (col) => !!getQ().find((x) => x.kind === 'photo' && x.id === 'ph:' + tid + ':' + col) || !!(ex && ex[col]);
+  const beforeOk = () => !mustPhotos || PHOTO_SLOTS.slice(0, 4).every(([col]) => havePhoto(col));
+  let drawRec = () => {};
+  {
+    const card = el('div', 'card'); card.appendChild(el('div', 'v', mustPhotos ? 'תמונות (חובה: 4 תמונות "לפני")' : 'תמונות'));
     const inp = el('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.hidden = true; card.appendChild(inp);
     const grid = el('div', 'slots');
     const drawSlot = (btn, col, label, group) => {
@@ -676,7 +680,7 @@ function renderTreatment(main) {
             await IDB.put(key, blob);
             const old = getQ().find((x) => x.kind === 'photo' && x.id === 'ph:' + tid + ':' + col); if (old) IDB.del(old.blob).catch(() => {});
             qUpsert({ kind: 'photo', id: 'ph:' + tid + ':' + col, tid, col, blob: key });
-            drawSlot(b, col, label, group);
+            drawSlot(b, col, label, group); drawRec();
             const im = el('img'); im.src = URL.createObjectURL(blob); b.insertBefore(im, b.firstChild);
             flush();
           } catch (e) { alert('התמונה לא נשמרה: ' + (e && e.message ? e.message : e)); }
@@ -692,7 +696,7 @@ function renderTreatment(main) {
   const rc = el('div', 'card'); rc.appendChild(el('div', 'v', 'הקלטה'));
   const rbox = el('div', 'rec'); rc.appendChild(rbox);
   const rnote = el('div', 'k'); rc.appendChild(rnote);
-  const drawRec = () => {
+  drawRec = () => {
     rbox.textContent = '';
     const waitingRec = getQ().find((x) => x.kind === 'rec' && x.tid === tid);
     if (recState && recState.tid === tid) {
@@ -711,6 +715,7 @@ function renderTreatment(main) {
       rnote.textContent = 'המסך נשאר דלוק בזמן ההקלטה. אפשר להמשיך לכתוב בטופס.';
       return;
     }
+    if (!beforeOk()) { rnote.textContent = 'כפתור ההקלטה יופיע אחרי שצולמו 4 תמונות "לפני"'; return; }
     const has = waitingRec || (ex && ex.RECORDING);
     const go = el('button', 'btn gold', has ? 'הקלטה חדשה (מחליפה)' : 'התחל הקלטה'); go.type = 'button';
     go.onclick = async () => {
@@ -735,6 +740,7 @@ function renderTreatment(main) {
   const save = el('button', 'btn gold', ex ? 'שמור שינויים' : 'שמור וסיים'); save.type = 'button'; save.style.width = '100%';
   save.onclick = async () => {
     if (recState) { alert('ההקלטה עדיין פועלת. עצור אותה קודם.'); return; }
+    if (!beforeOk()) { alert('בטיפול הזה חובה לצלם 4 תמונות "לפני" (חזית, שמאל, אחור, ימין).'); return; }
     save.disabled = true;
     persist();                            // saved on the device first: nothing is lost if the connection drops now
     view = { page: ex ? 'treatmentview' : 'patient', id: view.id, tid: ex ? tid : undefined, q: view.q }; render();
