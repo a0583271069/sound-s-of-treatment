@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '18';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '19';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -678,14 +678,15 @@ function renderHeard(main) {
   const d = HEARD.data;
   if (!d.items.length && !d.text) { main.appendChild(el('div', 'k', 'עדיין אין תוצאות מההקלטה. העיבוד לוקח כמה דקות אחרי השליחה.')); return; }
   // colours: green = works, red = does not work, purple = fixed (and how), grey = not tested
-  const colOf = (x) => x.r === 'skip' ? 'hz' : x.r === 'problem' ? (x.f === 'fixed' ? 'hp' : 'hr') : (x.h || x.f === 'fixed') ? 'hp' : 'hg';
+  const isBad = (x) => x.r === 'problem' || x.r === 'bad';
+  const colOf = (x) => x.r === 'skip' ? 'hz' : isBad(x) ? (x.f === 'fixed' ? 'hp' : 'hr') : (x.h || x.f === 'fixed') ? 'hp' : 'hg';
   const lg = el('div', 'k legend');
   [['hg', 'עובד'], ['hr', 'לא עובד'], ['hp', 'תוקן / שוחרר'], ['hz', 'לא נבדק']].forEach(([c, t2]) => { const sp = el('span', c, '● ' + t2); sp.style.marginInlineEnd = '12px'; lg.appendChild(sp); });
   main.appendChild(lg);
   const c1 = el('div', 'card'); c1.appendChild(el('div', 'v', 'ממצאים שנקלטו (' + d.items.length + ')'));
   d.items.forEach((x) => {
     const row = el('div', 'k ' + colOf(x)); const sd = x.s === 'right' ? 'ימין' : x.s === 'left' ? 'שמאל' : 'בלי צד';
-    const rs = x.r === 'ok' ? 'עובד' : x.r === 'problem' ? 'לא עובד' : x.r === 'skip' ? 'לא נבדק' : x.r;
+    const rs = x.r === 'ok' ? 'עובד' : isBad(x) ? 'לא עובד' : x.r === 'skip' ? 'לא נבדק' : x.r;
     row.textContent = x.n + ' · ' + sd + ' · ' + rs + (x.f === 'fixed' ? ' · תוקן' : x.f === 'notfixed' ? ' · לא תוקן' : '') + (x.h ? ' · ' + x.h : '');
     c1.appendChild(row);
   });
