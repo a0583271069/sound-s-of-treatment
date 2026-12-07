@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '19';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '20';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -697,7 +697,7 @@ function renderHeard(main) {
   if (!full) tx.textContent = '-';
   else {
     const rg = []; let cur = 0;
-    d.items.forEach((x) => { const ph = String(x.p || '').trim(); if (!ph) return; let i = full.indexOf(ph, cur); if (i < 0) i = full.indexOf(ph); if (i < 0) return; rg.push({ a: i, b: i + ph.length, c: colOf(x), t: x.h || '' }); cur = i + ph.length; });
+    d.items.forEach((x) => { String(x.p || '').split(/\.{2,}|…/).map((q) => q.trim()).filter((q) => q.length >= 3).forEach((ph) => { let i = full.indexOf(ph, cur); if (i < 0) i = full.indexOf(ph); if (i < 0) return; rg.push({ a: i, b: i + ph.length, c: colOf(x), t: x.h || '' }); cur = i + ph.length; }); });
     rg.sort((m, n) => m.a - n.a);
     let pos = 0;
     rg.forEach((r) => { if (r.a < pos) return; if (r.a > pos) tx.appendChild(document.createTextNode(full.slice(pos, r.a))); const sp = el('span', r.c, full.slice(r.a, r.b)); if (r.t) sp.title = r.t; tx.appendChild(sp); pos = r.b; });
