@@ -131,7 +131,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '15';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '16';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -337,6 +337,7 @@ function render() {
   const off = !navigator.onLine;
   statusLines();
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
+  if (view.page === 'heard') return renderHeard(main);
   if (view.page === 'results') return renderResults(main);
   if (view.page === 'treatmentview') return renderTreatmentView(main);
   if (view.page === 'sendform') return renderSendForm(main);
@@ -494,6 +495,11 @@ function renderTreatmentView(main) {
   const rb = el('button', 'btn gold', 'תוצאות הבדיקה: סימון שרירים ועצבים'); rb.type = 'button';
   rb.onclick = () => { view = { page: 'results', id: view.id, tid: view.tid, q: view.q }; render(); scrollTo(0, 0); };
   btns.appendChild(rb);
+  if (t.RECORDING) {
+    const hb = el('button', 'btn', 'מה הוזהה מההקלטה'); hb.type = 'button';
+    hb.onclick = () => { HEARD = null; view = { page: 'heard', id: view.id, tid: view.tid, q: view.q }; render(); scrollTo(0, 0); };
+    btns.appendChild(hb);
+  }
   const ed = el('button', 'btn', 'עריכה'); ed.type = 'button';
   ed.onclick = () => { view = { page: 'treatment', id: view.id, tid: view.tid, edit: true, q: view.q }; render(); scrollTo(0, 0); };
   btns.appendChild(ed);
@@ -608,6 +614,39 @@ function renderResults(main) {
   sec('עצבים', 'nerve', d.nerves); sec('שרירים', 'muscle', d.muscles);
   box.addEventListener('change', upd);
   if (!d.shown) { d.shown = true; showMissPopup(d, () => { const m = box.querySelector('.rrow.miss'); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+}
+
+// ---------- what the recording analysis heard: the findings it noted and the full text ----------
+let HEARD = null;   // { tid, data, err }
+async function loadHeard() {
+  HEARD = { tid: view.tid, data: null, err: '' };
+  try { const j = await call({ action: 'transcript', id: view.tid }); if (!j || !j.ok) throw new Error('no'); HEARD.data = j; }
+  catch (e) { HEARD.err = navigator.onLine ? 'הנתונים לא נטענו, נסה שוב' : 'אין חיבור'; }
+  if (view.page === 'heard') render();
+}
+function renderHeard(main) {
+  const p = allPatients().find((x) => x.PATIENT_ID === view.id), t = mergedTreatment(view.tid);
+  $('title').textContent = 'מה הוזהה · טיפול ' + (t.TREATMENT_NUMBER || '');
+  const back = el('button', 'back', '› חזרה לטיפול'); back.type = 'button';
+  back.onclick = () => { view = { page: 'treatmentview', id: view.id, tid: view.tid, q: view.q }; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'sec', (p ? p.PATIENT_NAME : '') + ' · טיפול ' + (t.TREATMENT_NUMBER || '')));
+  main.appendChild(el('div', 'k', 'מצב העיבוד: ' + (t.REC_STATE || 'עדיין לא עובד')));
+  if (!HEARD || HEARD.tid !== view.tid) { main.appendChild(el('div', 'k', 'טוען…')); loadHeard(); return; }
+  if (!HEARD.data) { main.appendChild(el('div', 'k', HEARD.err || 'טוען…')); if (HEARD.err) { const rt = el('button', 'btn', 'נסה שוב'); rt.type = 'button'; rt.onclick = () => { HEARD = null; render(); }; main.appendChild(rt); } return; }
+  const d = HEARD.data;
+  if (!d.items.length && !d.text) { main.appendChild(el('div', 'k', 'עדיין אין תוצאות מההקלטה. העיבוד לוקח כמה דקות אחרי השליחה.')); return; }
+  const c1 = el('div', 'card'); c1.appendChild(el('div', 'v', 'ממצאים שנקלטו (' + d.items.length + ')'));
+  d.items.forEach((x) => {
+    const row = el('div', 'k'); const sd = x.s === 'right' ? 'ימין' : x.s === 'left' ? 'שמאל' : 'בלי צד';
+    const rs = x.r === 'ok' ? 'עובד' : x.r === 'problem' ? 'לא עובד' : x.r === 'skip' ? 'לא נבדק' : x.r;
+    row.textContent = x.n + ' · ' + sd + ' · ' + rs + (x.f === 'fixed' ? ' · תוקן' : x.f === 'notfixed' ? ' · לא תוקן' : '') + (x.p ? '  («' + x.p + '»)' : '');
+    c1.appendChild(row);
+  });
+  main.appendChild(c1);
+  const c2 = el('div', 'card'); c2.appendChild(el('div', 'v', 'הטקסט המלא'));
+  const tx = el('div', 'k', d.text || '-'); tx.style.whiteSpace = 'pre-wrap'; tx.style.lineHeight = '1.7'; c2.appendChild(tx);
+  main.appendChild(c2);
 }
 
 // ---------- the voice recorder: AAC, the format the AI Studio / Gemini processing already reads ----------
