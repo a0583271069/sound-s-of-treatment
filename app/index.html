@@ -131,7 +131,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '14';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '15';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -570,10 +570,11 @@ function renderResults(main) {
   back.onclick = () => { view = { page: 'treatmentview', id: view.id, tid: view.tid, q: view.q }; render(); };
   main.appendChild(back);
   main.appendChild(el('div', 'sec', (p ? p.PATIENT_NAME : '') + ' · טיפול ' + (t.TREATMENT_NUMBER || '')));
-  const box = el('div'); box.setAttribute('data-results', view.tid); main.appendChild(box);
+  const box = el('div'); main.appendChild(box);
   if (!RESD || RESD.tid !== view.tid) { box.appendChild(el('div', 'k', 'טוען…')); loadResults(); return; }
   if (!RESD.data) { box.appendChild(el('div', 'k', RESD.err || 'טוען…')); if (RESD.err) { const rt = el('button', 'btn', 'נסה שוב'); rt.type = 'button'; rt.onclick = () => { RESD = null; render(); }; box.appendChild(rt); } return; }
   const d = RESD.data, tid = view.tid;
+  box.setAttribute('data-results', tid);   // from here on a background refresh must not rebuild the list (scroll position, open choices)
   const opt = (sel, arr, cur) => { arr.forEach((a) => { const o = el('option', null, a || '—'); o.value = a; sel.appendChild(o); }); sel.value = cur || ''; };
   const drawRow = (rk, it, row) => {
     row.textContent = '';
