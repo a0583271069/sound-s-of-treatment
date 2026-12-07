@@ -42,7 +42,7 @@ AppSheet nezetei: Home, Meglevo paciensek, Orvosi kerdoiv, Idopontok (naptar), F
 - HIANYZIK: kerdoiv valaszok megjelenitese (A/2).
 - VAN: "meg nem vizsgalt" lista - az eredmeny kepernyon ("לא סומנו N שרירים ו-M עצבים"); idopontok; javitasok (CORRECTIONS); felvetel/szoveg kezelesenkent; izom- es idegtesztek jelolese.
 - ELLENORIZNI: izom/ideg katalogus nezet (kereses, leiras) - kulon referencia-lista az appban nincs.
-- KICSI: osszes felvetel egy kereshető listaban.
+- KICSI: osszes felvetel egy kereshetoen listaban.
 - Kikapcsolasi feltetel: A/2 kesz + valodi telefon teszt sikeres + 1-2 het parhuzamos hasznalat. Az AppSheet addig fut. [KERDES: mikor mondja Avraham, hogy mehet?]
 
 ## E. Uj otletek (kutatas alapjan)
