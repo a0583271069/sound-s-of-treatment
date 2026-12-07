@@ -49,7 +49,7 @@ function listData_() {
   var sh = ss.getSheetByName('TREATMENTS');
   if (!sh || sh.getLastRow() < 2) return { ok: true, treatments: [] };
   var v = sh.getDataRange().getDisplayValues(), h = v[0], res = [];
-  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
+  var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'FOLLOWUP', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
   var ix = cols.map(function (c) { return h.indexOf(c); });
   for (var i = 1; i < v.length; i++) {
     var o = {};
@@ -125,6 +125,15 @@ function resultSave_(d) { var tid = String(d.id || '').trim(), isM = d.rk === 'm
 
 // what the recording analysis heard (text and findings) of one treatment, for the app
 function transcript_(d) { var tid = String(d.id || '').trim(), ss = SpreadsheetApp.getActiveSpreadsheet(), t = ss.getSheetByName('TRANSCRIPTS'), f = ss.getSheetByName('FINDINGS'), he = {}, out = { ok: true, text: '', items: [] }; REC_MUSCLES.split('\n').forEach(function (l) { var q = l.split('|'); he[q[0]] = q[2] || q[1]; }); if (t && t.getLastRow() > 1) { var ix = headIdx_(t), v = t.getDataRange().getValues(); for (var i = v.length - 1; i >= 1; i--) if (String(v[i][ix.treatment_id - 1]).trim() === tid) { out.text = ['raw_text', 'raw_text_2', 'raw_text_3', 'raw_text_4'].map(function (c) { return ix[c] ? String(v[i][ix[c] - 1]) : ''; }).join(''); break; } } if (f && f.getLastRow() > 1) { var fx = headIdx_(f), fv = f.getDataRange().getValues(); for (var j = 1; j < fv.length; j++) if (String(fv[j][fx.treatment_id - 1]).trim() === tid) { var mid = String(fv[j][fx.muscle_id - 1]).trim(); out.items.push({ p: String(fv[j][fx.phrase - 1]), n: mid ? (he[mid] || mid) : 'עצב ' + String(fv[j][fx.root - 1]).trim(), s: String(fv[j][fx.side - 1]), r: String(fv[j][fx.result - 1]), f: String(fv[j][fx.fixed - 1]) }); } } return out; }
+
+// follow-up message 3 days after a treatment: the first treatment gets an e-mail by itself (when there is an address), the rest wait for a yes in the app
+var FU_DAYS = 3;
+function fuText_(name) { return 'שלום ' + name + ', מה שלומך אחרי הטיפול? איך את/ה מרגיש/ה? אם תרצה/י להמשיך בטיפולים או לקבוע טיפול נוסף, אשמח לעזור. ניסים קטנים'; }
+function fuCol_(sh) { var h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); }), c = h.indexOf('FOLLOWUP'); if (c < 0) { c = h.length; sh.getRange(1, c + 1).setValue('FOLLOWUP'); } return c + 1; }
+function fuPats_() { var ps = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PATIENTS'), o = {}; if (!ps || ps.getLastRow() < 2) return o; var px = headIdx_(ps), pv = ps.getDataRange().getValues(); for (var j = 1; j < pv.length; j++) o[String(pv[j][px.PATIENT_ID - 1]).trim()] = { name: String(pv[j][px.PATIENT_NAME - 1]).trim(), email: px.EMAIL ? String(pv[j][px.EMAIL - 1]).trim() : '' }; return o; }
+function followUps() { var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS'); if (!sh || sh.getLastRow() < 2) return; var fc = fuCol_(sh), ix = headIdx_(sh), v = sh.getDataRange().getValues(), pat = fuPats_(), now = Date.now(), n = 0; for (var i = 1; i < v.length; i++) { if (String(v[i][fc - 1]).trim()) continue; var age = now - parseStamp_(v[i][ix.DATE - 1]); if (age < FU_DAYS * 86400000 || age > 14 * 86400000) continue; var p = pat[String(v[i][ix.PATIENT_ID - 1]).trim()]; if (!p) continue; var st = 'ask'; if (String(v[i][ix.TREATMENT_NUMBER - 1]).trim() === '1' && age < 6 * 86400000 && /^\S+@\S+\.\S+$/.test(p.email)) { try { MailApp.sendEmail(p.email, 'ניסים קטנים', fuText_(p.name)); st = 'mail ' + stamp_(); } catch (e) { st = 'ask'; } } sh.getRange(i + 1, fc).setNumberFormat('@').setValue(st); n++; } Logger.log('followUps: ' + n); }
+function fuMark_(d) { var id = String(d.id || '').trim(), st = String(d.state || ''); if (['mail', 'wa', 'skip'].indexOf(st) < 0 || !id) return { ok: false, error: 'bad request' }; var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('TREATMENTS'), fc = fuCol_(sh), ix = headIdx_(sh), v = sh.getDataRange().getValues(); for (var i = 1; i < v.length; i++) if (String(v[i][ix.Treatment_ID - 1]).trim() === id) { var cur = String(v[i][fc - 1]).trim(); if (cur && cur !== 'ask') return { ok: true, already: true }; if (st === 'mail') { var p = fuPats_()[String(v[i][ix.PATIENT_ID - 1]).trim()]; if (!p || !p.email) return { ok: false, error: 'no email' }; MailApp.sendEmail(p.email, 'ניסים קטנים', fuText_(p.name)); } sh.getRange(i + 1, fc).setNumberFormat('@').setValue(st + ' ' + stamp_()); return { ok: true }; } return { ok: false, error: 'no row' }; }
+function installFollowUps() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'followUps') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('followUps').timeBased().everyDays(1).atHour(9).create(); }
 
 // finds a photo quickly: the file id is remembered (CacheService), otherwise walk the known folder path
 // (small folders) and only then fall back to the slow search of the whole Drive by name
@@ -226,7 +235,7 @@ function doPost(e) {
     if (d.action === 'photos') return out_({ ok: true, items: (d.files || []).slice(0, 12).map(function (f) { try { return photo_(String(f || '')); } catch (e) { return { ok: false, error: String(e) }; } }) });
     lock.waitLock(20000);
     if (d.action === 'treatment_save') return out_(treatmentSave_(d));
-  if (d.action === 'patient_save') return out_(patientSave_(d)); if (d.action === 'photo_upload' || d.action === 'rec_upload') return out_(upload_(d)); if (d.action === 'results') return out_(results_(d)); if (d.action === 'result_save') return out_(resultSave_(d)); if (d.action === 'transcript') return out_(transcript_(d));
+  if (d.action === 'patient_save') return out_(patientSave_(d)); if (d.action === 'photo_upload' || d.action === 'rec_upload') return out_(upload_(d)); if (d.action === 'results') return out_(results_(d)); if (d.action === 'result_save') return out_(resultSave_(d)); if (d.action === 'transcript') return out_(transcript_(d)); if (d.action === 'followup_mark') return out_(fuMark_(d));
     var session = String(d.session || '');
     if (!session) return out_({ ok: false, error: 'חסר מזהה' });
 
