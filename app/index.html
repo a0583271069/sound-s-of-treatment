@@ -55,6 +55,8 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 40px; }
 .rec .timer { font-size: 26px; font-weight: 700; color: #b3261e; font-variant-numeric: tabular-nums; }
 .btn.red { background: #b3261e; color: #fff; }
 .rrow { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.hg{color:#1a8f3c;font-weight:600}.hr{color:#d12c2c;font-weight:600}.hp{color:#8a3ffc;font-weight:600}.hz{color:#888}
+
 .rrow.miss { border-color: var(--gold); background: #fffaf0; }
 .rrow .nm { font-weight: 700; color: var(--teal); margin-bottom: 6px; }
 .rrow .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -131,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '17';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '18';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -625,7 +627,7 @@ function renderResults(main) {
 }
 
 // ---------- follow-up message 3 days after a treatment: the server sent the first one by e-mail by itself; the rest wait here for a yes ----------
-const fuMsg = (name) => 'שלום ' + name + ', מה שלומך אחרי הטיפול? איך את/ה מרגיש/ה? אם תרצה/י להמשיך בטיפולים או לקבוע טיפול נוסף, אשמח לעזור. ניסים קטנים';
+const fuMsg = (name) => 'שלום ' + name + ', מה שלומך אחרי הטיפול? איך אתה מרגיש? אם תרצה להמשיך בטיפולים או לקבוע טיפול נוסף, אשמח לעזור. ניסים קטנים';
 function followList() {
   if (!data) return [];
   const done = new Set(getQ().filter((x) => x.kind === 'fu').map((x) => x.tid));
@@ -637,14 +639,14 @@ function renderFollowups(main) {
   const back = el('button', 'back', '› חזרה לרשימה'); back.type = 'button';
   back.onclick = () => { view = { page: 'list', id: '', q: view.q }; render(); };
   main.appendChild(back);
-  main.appendChild(el('div', 'k', 'שלושה ימים אחרי הטיפול. הטיפול הראשון נשלח אוטומטית במייל כשיש כתובת; כאן נשארים השאר ומי שאין לו מייל.'));
+  main.appendChild(el('div', 'k', 'שלושה ימים אחרי הטיפול. אוטומטי במייל רק לטיפול ראשון של מי שיש לו מייל ואין לו טלפון, ולא בשבת ובחג. כאן בוחרים WhatsApp או מייל, לא את שניהם.'));
   const items = followList();
   if (!items.length) { main.appendChild(el('div', 'empty', 'אין הודעות שממתינות')); return; }
   items.forEach((t) => {
     const p = allPatients().find((x) => x.PATIENT_ID === t.PATIENT_ID) || {}, c = el('div', 'card');
     c.appendChild(el('div', 'v', (p.PATIENT_NAME || t.PATIENT_ID) + ' · טיפול ' + t.TREATMENT_NUMBER));
     c.appendChild(el('div', 'k', shortDate(t.DATE)));
-    c.appendChild(el('div', 'k', 'לשלוח הודעת מעקב?'));
+    c.appendChild(el('div', 'k', (p.EMAIL && waLink(p.PHONE, 'x')) ? 'איך לשלוח הודעת מעקב? (אחד מהם בלבד)' : 'לשלוח הודעת מעקב?'));
     const b = el('div', 'btns');
     const mark = (state) => { qUpsert({ kind: 'fu', id: 'fu:' + t.Treatment_ID, tid: t.Treatment_ID, state }); flush(); render(); };
     const wl = waLink(p.PHONE, fuMsg(p.PATIENT_NAME || ''));
@@ -675,17 +677,32 @@ function renderHeard(main) {
   if (!HEARD.data) { main.appendChild(el('div', 'k', HEARD.err || 'טוען…')); if (HEARD.err) { const rt = el('button', 'btn', 'נסה שוב'); rt.type = 'button'; rt.onclick = () => { HEARD = null; render(); }; main.appendChild(rt); } return; }
   const d = HEARD.data;
   if (!d.items.length && !d.text) { main.appendChild(el('div', 'k', 'עדיין אין תוצאות מההקלטה. העיבוד לוקח כמה דקות אחרי השליחה.')); return; }
+  // colours: green = works, red = does not work, purple = fixed (and how), grey = not tested
+  const colOf = (x) => x.r === 'skip' ? 'hz' : x.r === 'problem' ? (x.f === 'fixed' ? 'hp' : 'hr') : (x.h || x.f === 'fixed') ? 'hp' : 'hg';
+  const lg = el('div', 'k legend');
+  [['hg', 'עובד'], ['hr', 'לא עובד'], ['hp', 'תוקן / שוחרר'], ['hz', 'לא נבדק']].forEach(([c, t2]) => { const sp = el('span', c, '● ' + t2); sp.style.marginInlineEnd = '12px'; lg.appendChild(sp); });
+  main.appendChild(lg);
   const c1 = el('div', 'card'); c1.appendChild(el('div', 'v', 'ממצאים שנקלטו (' + d.items.length + ')'));
   d.items.forEach((x) => {
-    const row = el('div', 'k'); const sd = x.s === 'right' ? 'ימין' : x.s === 'left' ? 'שמאל' : 'בלי צד';
+    const row = el('div', 'k ' + colOf(x)); const sd = x.s === 'right' ? 'ימין' : x.s === 'left' ? 'שמאל' : 'בלי צד';
     const rs = x.r === 'ok' ? 'עובד' : x.r === 'problem' ? 'לא עובד' : x.r === 'skip' ? 'לא נבדק' : x.r;
-    row.textContent = x.n + ' · ' + sd + ' · ' + rs + (x.f === 'fixed' ? ' · תוקן' : x.f === 'notfixed' ? ' · לא תוקן' : '') + (x.p ? '  («' + x.p + '»)' : '');
+    row.textContent = x.n + ' · ' + sd + ' · ' + rs + (x.f === 'fixed' ? ' · תוקן' : x.f === 'notfixed' ? ' · לא תוקן' : '') + (x.h ? ' · ' + x.h : '');
     c1.appendChild(row);
   });
   main.appendChild(c1);
-  const c2 = el('div', 'card'); c2.appendChild(el('div', 'v', 'הטקסט המלא'));
-  const tx = el('div', 'k', d.text || '-'); tx.style.whiteSpace = 'pre-wrap'; tx.style.lineHeight = '1.7'; c2.appendChild(tx);
-  main.appendChild(c2);
+  const c2 = el('div', 'card'); c2.appendChild(el('div', 'v', 'השיחה'));
+  const tx = el('div', 'k'); tx.style.whiteSpace = 'pre-wrap'; tx.style.lineHeight = '1.8';
+  const full = d.text || '';
+  if (!full) tx.textContent = '-';
+  else {
+    const rg = []; let cur = 0;
+    d.items.forEach((x) => { const ph = String(x.p || '').trim(); if (!ph) return; let i = full.indexOf(ph, cur); if (i < 0) i = full.indexOf(ph); if (i < 0) return; rg.push({ a: i, b: i + ph.length, c: colOf(x), t: x.h || '' }); cur = i + ph.length; });
+    rg.sort((m, n) => m.a - n.a);
+    let pos = 0;
+    rg.forEach((r) => { if (r.a < pos) return; if (r.a > pos) tx.appendChild(document.createTextNode(full.slice(pos, r.a))); const sp = el('span', r.c, full.slice(r.a, r.b)); if (r.t) sp.title = r.t; tx.appendChild(sp); pos = r.b; });
+    if (pos < full.length) tx.appendChild(document.createTextNode(full.slice(pos)));
+  }
+  c2.appendChild(tx); main.appendChild(c2);
 }
 
 // ---------- the voice recorder: AAC, the format the AI Studio / Gemini processing already reads ----------
