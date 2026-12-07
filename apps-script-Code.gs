@@ -47,7 +47,7 @@ function fmtTime_(sec) {
 function listData_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName('TREATMENTS');
-  if (!sh || sh.getLastRow() < 2) return { ok: true, treatments: [] };
+  if (!sh || sh.getLastRow() < 2) return { ok: true, treatments: [], appts: apptList_() };
   var v = sh.getDataRange().getDisplayValues(), h = v[0], res = [];
   var cols = ['Treatment_ID', 'PATIENT_ID', 'TREATMENT_NUMBER', 'DATE', 'PHOTO_FRONT', 'COMPLAINT_CHANGE', 'PAIN_BEFORE', 'END_NOTE', 'RECORDING', 'REC_STATE', 'REC_CHECK', 'FOLLOWUP', 'PHOTO_LEFT', 'PHOTO_BACK', 'PHOTO_RIGHT', 'AFTER_FRONT', 'AFTER_LEFT', 'AFTER_BACK', 'AFTER_RIGHT'];
   var ix = cols.map(function (c) { return h.indexOf(c); });
@@ -64,7 +64,7 @@ function listData_() {
     ph.forEach(function (x, k) { if (cn < 0 && /name|שם/i.test(x)) cn = k; });
     if (ci >= 0 && cn >= 0) for (var j = 1; j < pv.length; j++) names[String(pv[j][ci])] = String(pv[j][cn]);
   }
-  return { ok: true, treatments: res, names: names };
+  return { ok: true, treatments: res, names: names, appts: apptList_() };
 }
 
 // ---- new app: all patients (password protected, read only): the header row and the rows as they are in the PATIENTS sheet ----
@@ -236,7 +236,7 @@ function doPost(e) {
     if (d.action === 'photos') return out_({ ok: true, items: (d.files || []).slice(0, 12).map(function (f) { try { return photo_(String(f || '')); } catch (e) { return { ok: false, error: String(e) }; } }) });
     lock.waitLock(20000);
     if (d.action === 'treatment_save') return out_(treatmentSave_(d));
-  if (d.action === 'patient_save') return out_(patientSave_(d)); if (d.action === 'photo_upload' || d.action === 'rec_upload') return out_(upload_(d)); if (d.action === 'results') return out_(results_(d)); if (d.action === 'result_save') return out_(resultSave_(d)); if (d.action === 'transcript') return out_(transcript_(d)); if (d.action === 'followup_mark') return out_(fuMark_(d));
+  if (d.action === 'patient_save') return out_(patientSave_(d)); if (d.action === 'photo_upload' || d.action === 'rec_upload') return out_(upload_(d)); if (d.action === 'results') return out_(results_(d)); if (d.action === 'result_save') return out_(resultSave_(d)); if (d.action === 'transcript') return out_(transcript_(d)); if (d.action === 'followup_mark') return out_(fuMark_(d)); if (d.action === 'appt_save') return out_(apptSave_(d)); if (d.action === 'appt_cancel') return out_(apptCancel_(d)); if (d.action === 'remind_mark') return out_(remindMark_(d));
     var session = String(d.session || '');
     if (!session) return out_({ ok: false, error: 'חסר מזהה' });
 
@@ -1327,3 +1327,62 @@ function testGemini() {
   Logger.log('GEMINI: ' + r);
   return r;
 }
+
+// ---- appointments (APPTS sheet): the app saves them, the daily job sends / lists the reminders ----
+var APPT_HEAD = ['appt_id', 'PATIENT_ID', 'START', 'NOTE', 'STATUS', 'REMIND', 'created_at'];
+var HEB_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+function apptSheet_() { var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('APPTS'); if (!sh) { sh = ss.insertSheet('APPTS'); sh.getRange(1, 1, 1, APPT_HEAD.length).setValues([APPT_HEAD]); sh.getRange('A:G').setNumberFormat('@'); sh.setFrozenRows(1); } return sh; }
+function apptWhen_(start) { var m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)$/.exec(String(start)); if (!m) return String(start); var dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return 'יום ' + HEB_DAYS[dt.getDay()] + ' ' + Number(m[3]) + '/' + Number(m[2]) + ' בשעה ' + m[4]; }
+function remindText_(name, start) { return 'שלום ' + name + ', תזכורת: יש לך תור ' + apptWhen_(start) + '. ניסים קטנים'; }
+function apptSave_(d) {
+  var id = String(d.id || '').trim(), pid = String(d.patient_id || '').replace(/\s/g, ''), start = String(d.start || '').trim(), note = String(d.note || '').trim().slice(0, 200);
+  if (!/^[0-9a-f]{8}$/i.test(id) || !/^\d{4,12}$/.test(pid) || !/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(start)) return { ok: false, error: 'bad request' };
+  var sh = apptSheet_(), v = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === id) {
+    var ch = String(v[i][2]).trim() !== start;
+    sh.getRange(i + 1, 3, 1, 4).setValues([[start, note, '', ch ? '' : String(v[i][5])]]);
+    return { ok: true, id: id, updated: true };
+  }
+  var row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 7).setNumberFormat('@').setValues([[id, pid, start, note, '', '', stamp_()]]);
+  return { ok: true, id: id };
+}
+function apptCancel_(d) {
+  var id = String(d.id || '').trim(), sh = apptSheet_(), v = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === id) { sh.getRange(i + 1, 5).setValue('cancelled'); return { ok: true }; }
+  return { ok: true };
+}
+function apptList_() {
+  var sh = apptSheet_(); if (sh.getLastRow() < 2) return [];
+  var from = Utilities.formatDate(new Date(Date.now() - 86400000), TZ, 'yyyy-MM-dd'), v = sh.getDataRange().getDisplayValues(), o = [];
+  for (var i = 1; i < v.length; i++) if (v[i][0] && String(v[i][4]).trim() !== 'cancelled' && String(v[i][2]) >= from) o.push({ id: String(v[i][0]).trim(), pid: String(v[i][1]).trim(), start: String(v[i][2]).trim(), note: String(v[i][3]), remind: String(v[i][5]).trim() });
+  o.sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
+  return o;
+}
+function remindMark_(d) {
+  var id = String(d.id || '').trim(), st = String(d.state || ''); if (['mail', 'wa', 'skip'].indexOf(st) < 0 || !id) return { ok: false, error: 'bad request' };
+  var sh = apptSheet_(), v = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === id) {
+    var cur = String(v[i][5]).trim(); if (cur && cur !== 'ask') return { ok: true, already: true };
+    if (st === 'mail') { var p = fuPats_()[String(v[i][1]).trim()]; if (!p || !p.email) return { ok: false, error: 'no email' }; MailApp.sendEmail(p.email, 'ניסים קטנים', remindText_(p.name, String(v[i][2]).trim())); }
+    sh.getRange(i + 1, 6).setNumberFormat('@').setValue(st + ' ' + stamp_()); return { ok: true };
+  }
+  return { ok: false, error: 'no row' };
+}
+// every morning: the appointments of tomorrow (and of the day after when tomorrow is Saturday / a holiday) get a reminder: e-mail by itself for a patient with an e-mail and no phone, the others wait in the app for a tap. Nothing goes out on Saturday / holidays.
+function reminders() {
+  var now = Date.now(); if (fuRest_(new Date(now))) { Logger.log('rest day'); return; }
+  var days = [], j = 1; do { days.push(Utilities.formatDate(new Date(now + j * 86400000), TZ, 'yyyy-MM-dd')); j++; } while (j < 5 && fuRest_(new Date(now + (j - 1) * 86400000)));
+  var sh = apptSheet_(); if (sh.getLastRow() < 2) return;
+  var v = sh.getDataRange().getDisplayValues(), pat = fuPats_(), n = 0;
+  for (var i = 1; i < v.length; i++) {
+    if (!v[i][0] || String(v[i][4]).trim() === 'cancelled' || String(v[i][5]).trim()) continue;
+    if (days.indexOf(String(v[i][2]).slice(0, 10)) < 0) continue;
+    var p = pat[String(v[i][1]).trim()]; if (!p) continue;
+    var st = 'ask';
+    if (!p.phone && /^\S+@\S+\.\S+$/.test(p.email)) { try { MailApp.sendEmail(p.email, 'ניסים קטנים', remindText_(p.name, String(v[i][2]).trim())); st = 'mail ' + stamp_(); } catch (e) { st = 'ask'; } }
+    sh.getRange(i + 1, 6).setNumberFormat('@').setValue(st); n++;
+  }
+  Logger.log('reminders: ' + n);
+}
+function installReminders() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'reminders') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('reminders').timeBased().everyDays(1).atHour(8).create(); }

@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '20';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '21';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -235,6 +235,9 @@ async function flush() {
         else j = await call(it.kind === 'photo' ? { action: 'photo_upload', id: it.tid, col: it.col, data: await blobToB64(b) } : { action: 'rec_upload', id: it.tid, ext: it.ext, mime: it.mime, data: await blobToB64(b) });
         if (j && j.ok && b) IDB.del(it.blob).catch(() => {});
       } else if (it.kind === 'fu') j = await call({ action: 'followup_mark', id: it.tid, state: it.state });
+      else if (it.kind === 'appt') j = await call({ action: 'appt_save', id: it.aid, patient_id: it.patient_id, start: it.start, note: it.note || '' });
+      else if (it.kind === 'apptx') j = await call({ action: 'appt_cancel', id: it.aid });
+      else if (it.kind === 'rem') j = await call({ action: 'remind_mark', id: it.aid, state: it.state });
       else if (it.kind === 'result') j = await call({ action: 'result_save', id: it.tid, rk: it.rk, key: it.key, side: it.side, res: it.res, fix: it.fix, how: it.how || '' });
       else j = await call({ action: 'treatment_save', id: it.id, patient_id: it.patient_id, at: it.at, complaint: it.complaint, pain: it.pain, end_note: it.end_note });
       if (j && !j.ok && it.kind === 'result' && j.error === 'bad request') j = { ok: true };   // a mark the server will never accept must not block the queue
@@ -260,7 +263,7 @@ async function sync(showErr) {
     const [p, t] = await Promise.all([call({ action: 'patients' }), call({ action: 'list' })]);
     if (!p || !p.ok) throw new Error((p && p.error) || 'שגיאה');
     if (!t || !t.ok) throw new Error((t && t.error) || 'שגיאה');
-    data = { at: new Date().toISOString(), patients: rowsToObjects(p.headers || [], p.patients || []), treatments: t.treatments || [] };
+    data = { at: new Date().toISOString(), patients: rowsToObjects(p.headers || [], p.patients || []), treatments: t.treatments || [], appts: t.appts || [] };
     lsSet(DATA_KEY, JSON.stringify(data));
   } catch (e) {
     if (showErr) alert('הסנכרון לא הצליח (' + (navigator.onLine ? e.message : 'אין אינטרנט') + '). הנתונים השמורים במכשיר ממשיכים לעבוד.');
@@ -341,6 +344,9 @@ function render() {
   statusLines();
   if (!data) { main.appendChild(el('div', 'empty', 'אין עדיין נתונים. לחץ "סנכרון" כשיש אינטרנט.')); $('title').textContent = 'מטופלים'; return; }
   if (view.page === 'followups') return renderFollowups(main);
+  if (view.page === 'reminders') return renderReminders(main);
+  if (view.page === 'appts') return renderAppts(main);
+  if (view.page === 'apptform') return renderApptForm(main);
   if (view.page === 'heard') return renderHeard(main);
   if (view.page === 'results') return renderResults(main);
   if (view.page === 'treatmentview') return renderTreatmentView(main);
@@ -362,6 +368,15 @@ function render() {
     fb.onclick = () => { view = { page: 'followups', id: '', q: view.q }; render(); scrollTo(0, 0); };
     main.appendChild(fb);
   }
+  const remN = remindList().length;
+  if (remN) {
+    const rb = el('button', 'btn gold', 'תזכורות לתורים (' + remN + ')'); rb.type = 'button'; rb.style.width = '100%'; rb.style.marginBottom = '12px';
+    rb.onclick = () => { view = { page: 'reminders', id: '', q: view.q }; render(); scrollTo(0, 0); };
+    main.appendChild(rb);
+  }
+  const ab = el('button', 'btn', 'יומן תורים (' + upcomingAppts().length + ')'); ab.type = 'button'; ab.style.width = '100%'; ab.style.marginBottom = '12px';
+  ab.onclick = () => { view = { page: 'appts', id: '', q: view.q }; render(); scrollTo(0, 0); };
+  main.appendChild(ab);
   main.appendChild(np); main.appendChild(sf); main.appendChild(q); main.appendChild(list);
   function fill() {
     list.textContent = '';
@@ -408,6 +423,12 @@ function renderPatient(main) {
   }
   const ph = el('a', 'btn ghost', 'תמונות והשוואה'); ph.href = '../photos.html?from=app&patient=' + encodeURIComponent(p.PATIENT_ID); btns.appendChild(ph);
   main.appendChild(btns);
+  main.appendChild(el('div', 'sec', 'תורים'));
+  const pa = upcomingAppts().filter((a) => a.pid === p.PATIENT_ID), abox = el('div', 'card');
+  if (!pa.length) abox.appendChild(el('div', 'empty', 'אין תורים עתידיים'));
+  pa.forEach((a) => { const r = el('button', 'trb'); r.type = 'button'; r.appendChild(el('b', null, apptWhenApp(a.start))); r.appendChild(el('span', null, a.note || '')); r.appendChild(el('span', 'arrow', '‹')); r.onclick = () => { view = { page: 'apptform', id: p.PATIENT_ID, tid: a.id, q: view.q }; render(); scrollTo(0, 0); }; abox.appendChild(r); });
+  const nab = el('button', 'btn gold', '+ קבע תור'); nab.type = 'button'; nab.style.margin = '8px'; nab.onclick = () => { view = { page: 'apptform', id: p.PATIENT_ID, tid: '', q: view.q }; render(); scrollTo(0, 0); }; abox.appendChild(nab);
+  main.appendChild(abox);
   main.appendChild(el('div', 'sec', 'טיפולים'));
   const ts = data.treatments.filter((t) => t.PATIENT_ID === p.PATIENT_ID).sort((a, b) => Number(b.TREATMENT_NUMBER) - Number(a.TREATMENT_NUMBER));
   const box = el('div', 'card');
@@ -650,6 +671,108 @@ function renderFollowups(main) {
     const b = el('div', 'btns');
     const mark = (state) => { qUpsert({ kind: 'fu', id: 'fu:' + t.Treatment_ID, tid: t.Treatment_ID, state }); flush(); render(); };
     const wl = waLink(p.PHONE, fuMsg(p.PATIENT_NAME || ''));
+    if (wl) { const w = el('a', 'btn gold', 'WhatsApp'); w.href = wl; w.target = '_blank'; w.rel = 'noopener'; w.onclick = () => { setTimeout(() => mark('wa'), 600); }; b.appendChild(w); }
+    if (p.EMAIL) { const m = el('button', 'btn', 'שלח במייל'); m.type = 'button'; m.onclick = () => { m.disabled = true; mark('mail'); toast('המייל יישלח'); }; b.appendChild(m); }
+    const sk = el('button', 'btn ghost', 'לא עכשיו'); sk.type = 'button'; sk.onclick = () => mark('skip'); b.appendChild(sk);
+    c.appendChild(b); main.appendChild(c);
+  });
+}
+
+// ---------- appointments: saved here first (works offline), the Sheet's APPTS tab keeps them, the server reminds the day before ----------
+const HEB_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+function apptWhenApp(start) { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)$/.exec(String(start)); if (!m) return String(start); const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return 'יום ' + HEB_DAYS[d.getDay()] + ' ' + Number(m[3]) + '/' + Number(m[2]) + ' בשעה ' + m[4]; }
+const remMsg = (name, start) => 'שלום ' + name + ', תזכורת: יש לך תור ' + apptWhenApp(start) + '. ניסים קטנים';
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function allAppts() {
+  const q = getQ(), gone = new Set(q.filter((x) => x.kind === 'apptx').map((x) => x.aid)), m = new Map(((data && data.appts) || []).map((a) => [a.id, a]));
+  q.filter((x) => x.kind === 'appt').forEach((x) => m.set(x.aid, { id: x.aid, pid: x.patient_id, start: x.start, note: x.note || '', remind: (m.get(x.aid) || {}).remind || '', _pending: true }));
+  return [...m.values()].filter((a) => !gone.has(a.id)).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+}
+function upcomingAppts() { const t = todayStr(); return allAppts().filter((a) => a.start.slice(0, 10) >= t); }
+function remindList() {
+  const done = new Set(getQ().filter((x) => x.kind === 'rem').map((x) => x.aid)), t = todayStr();
+  return allAppts().filter((a) => a.remind === 'ask' && !done.has(a.id) && a.start.slice(0, 10) >= t);
+}
+function patName(pid) { const p = allPatients().find((x) => x.PATIENT_ID === pid); return p ? (p.PATIENT_NAME || pid) : pid; }
+function renderAppts(main) {
+  $('title').textContent = 'יומן תורים';
+  const back = el('button', 'back', '› חזרה לרשימה'); back.type = 'button';
+  back.onclick = () => { view = { page: 'list', id: '', q: view.q }; render(); };
+  main.appendChild(back);
+  const nb = el('button', 'btn gold', '+ תור חדש'); nb.type = 'button'; nb.style.width = '100%'; nb.style.marginBottom = '12px';
+  nb.onclick = () => { view = { page: 'apptform', id: '', tid: '', q: view.q }; render(); scrollTo(0, 0); };
+  main.appendChild(nb);
+  const items = upcomingAppts();
+  if (!items.length) { main.appendChild(el('div', 'empty', 'אין תורים עתידיים')); return; }
+  let last = '';
+  items.forEach((a) => {
+    const day = a.start.slice(0, 10);
+    if (day !== last) { last = day; const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(day), d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); main.appendChild(el('div', 'sec', 'יום ' + HEB_DAYS[d.getDay()] + ' ' + Number(m[3]) + '/' + Number(m[2]) + (day === todayStr() ? ' (היום)' : ''))); }
+    const b = el('button', 'row'); b.type = 'button';
+    const box = el('div'); box.appendChild(el('div', 'nm', a.start.slice(11) + ' · ' + patName(a.pid)));
+    box.appendChild(el('div', 'sub', [a.note, a._pending ? 'ממתין לשליחה' : '', /^(mail|wa) /.test(a.remind) ? 'נשלחה תזכורת' : ''].filter(Boolean).join(' · ')));
+    b.appendChild(box); b.appendChild(el('span', 'arrow', '‹'));
+    b.onclick = () => { view = { page: 'apptform', id: a.pid, tid: a.id, q: view.q }; render(); scrollTo(0, 0); };
+    main.appendChild(b);
+  });
+}
+function renderApptForm(main) {
+  const ex = view.tid ? allAppts().find((a) => a.id === view.tid) : null;
+  $('title').textContent = ex ? 'עריכת תור' : 'תור חדש';
+  const back = el('button', 'back', '› חזרה'); back.type = 'button';
+  back.onclick = () => { view = view.id ? { page: 'patient', id: view.id, q: view.q } : { page: 'appts', id: '', q: view.q }; render(); };
+  main.appendChild(back);
+  const field = (label, node) => { const f = el('div', 'field'); f.appendChild(el('label', null, label)); node.style.marginBottom = '0'; f.appendChild(node); main.appendChild(f); return node; };
+  const sel = el('select', 'search');
+  const ps = allPatients().slice().sort((a, b) => String(a.PATIENT_NAME).localeCompare(String(b.PATIENT_NAME), 'he'));
+  sel.appendChild(new Option('בחר מטופל', ''));
+  ps.forEach((x) => sel.appendChild(new Option((x.PATIENT_NAME || x.PATIENT_ID) + ' · ' + (x.PHONE || ''), x.PATIENT_ID)));
+  sel.value = (ex && ex.pid) || view.id || '';
+  if (view.id || ex) sel.disabled = true;
+  field('מטופל', sel);
+  const di = el('input', 'search'); di.type = 'date'; di.value = ex ? ex.start.slice(0, 10) : ''; field('תאריך', di);
+  const ti = el('input', 'search'); ti.type = 'time'; ti.value = ex ? ex.start.slice(11) : ''; field('שעה', ti);
+  const ni = el('input', 'search'); ni.type = 'text'; ni.placeholder = 'הערה (לא חובה)'; ni.value = ex ? ex.note : ''; field('הערה', ni);
+  const save = el('button', 'btn gold', 'שמור תור'); save.type = 'button'; save.style.width = '100%'; save.style.marginTop = '8px';
+  save.onclick = () => {
+    if (!sel.value) { alert('בחר מטופל'); return; }
+    if (!di.value || !ti.value) { alert('חסר תאריך או שעה'); return; }
+    if (new Date(di.value + 'T00:00:00').getDay() === 6) { if (!confirm('התאריך הזה הוא שבת. לשמור בכל זאת?')) return; }
+    const aid = view.tid || newId();
+    qUpsert({ kind: 'appt', id: 'appt:' + aid, aid, patient_id: sel.value, start: di.value + ' ' + ti.value, note: ni.value.trim() });
+    view = { page: 'patient', id: sel.value, q: view.q }; render(); scrollTo(0, 0);
+    if (navigator.onLine) sync(false); else toast('נשמר במכשיר, יישלח כשיש חיבור');
+  };
+  main.appendChild(save);
+  if (ex) {
+    const wl = waLink((allPatients().find((x) => x.PATIENT_ID === ex.pid) || {}).PHONE, remMsg(patName(ex.pid), ex.start));
+    if (wl) { const w = el('a', 'btn', 'שלח תזכורת ב-WhatsApp'); w.href = wl; w.target = '_blank'; w.rel = 'noopener'; w.style.display = 'block'; w.style.textAlign = 'center'; w.style.marginTop = '10px'; main.appendChild(w); }
+    const del = el('button', 'btn ghost', 'בטל תור'); del.type = 'button'; del.style.width = '100%'; del.style.marginTop = '10px';
+    del.onclick = () => {
+      if (!confirm('לבטל את התור?')) return;
+      qUpsert({ kind: 'apptx', id: 'apptx:' + ex.id, aid: ex.id });
+      view = view.id ? { page: 'patient', id: view.id, q: view.q } : { page: 'appts', id: '', q: view.q }; render(); scrollTo(0, 0);
+      if (navigator.onLine) sync(false); else toast('הביטול יישלח כשיש חיבור');
+    };
+    main.appendChild(del);
+  }
+}
+function renderReminders(main) {
+  $('title').textContent = 'תזכורות לתורים';
+  const back = el('button', 'back', '› חזרה לרשימה'); back.type = 'button';
+  back.onclick = () => { view = { page: 'list', id: '', q: view.q }; render(); };
+  main.appendChild(back);
+  main.appendChild(el('div', 'k', 'תורים של מחר (או של יום אחרי שבת/חג). בוחרים WhatsApp או מייל, לא את שניהם. אוטומטי במייל רק למי שיש לו מייל ואין לו טלפון, ולא בשבת ובחג.'));
+  const items = remindList();
+  if (!items.length) { main.appendChild(el('div', 'empty', 'אין תזכורות שממתינות')); return; }
+  items.forEach((a) => {
+    const p = allPatients().find((x) => x.PATIENT_ID === a.pid) || {}, c = el('div', 'card');
+    c.appendChild(el('div', 'v', (p.PATIENT_NAME || a.pid)));
+    c.appendChild(el('div', 'k', apptWhenApp(a.start)));
+    c.appendChild(el('div', 'k', (p.EMAIL && waLink(p.PHONE, 'x')) ? 'איך לשלוח תזכורת? (אחד מהם בלבד)' : 'לשלוח תזכורת?'));
+    const b = el('div', 'btns');
+    const mark = (state) => { qUpsert({ kind: 'rem', id: 'rem:' + a.id, aid: a.id, state }); flush(); render(); };
+    const wl = waLink(p.PHONE, remMsg(p.PATIENT_NAME || '', a.start));
     if (wl) { const w = el('a', 'btn gold', 'WhatsApp'); w.href = wl; w.target = '_blank'; w.rel = 'noopener'; w.onclick = () => { setTimeout(() => mark('wa'), 600); }; b.appendChild(w); }
     if (p.EMAIL) { const m = el('button', 'btn', 'שלח במייל'); m.type = 'button'; m.onclick = () => { m.disabled = true; mark('mail'); toast('המייל יישלח'); }; b.appendChild(m); }
     const sk = el('button', 'btn ghost', 'לא עכשיו'); sk.type = 'button'; sk.onclick = () => mark('skip'); b.appendChild(sk);
