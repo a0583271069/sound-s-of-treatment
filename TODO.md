@@ -13,6 +13,9 @@ SZABALY MAGAMNAK: uj lista/otlet elott EL KELL OLVASNI a regi chatjeinket (conve
 - Anatomy Trains: Dror Zeira kurzus-PDF-je alapjan (9 vonal, heber nevekkel, tesztekkel), amit mar feldolgoztunk (poszter-PDF + tablet-oldal egy masik chatben, 2026-11-02). MEG NEM epitjuk az appba, Avraham nem tudja, kell-e.
 
 ## Kesz (2026-12-08)
+- Google hiba-ertesites: tick es processRecordings heti osszesitore allitva.
+- Kerdoiv valaszok offline: a megnyitott valaszok maradnak a keszuleken (nk-health-v1), a kovetkezo 7 napban idopontos paciensek valaszait a szinkron elore letolti. App 23. verzio. (Valodi offline modban nem probaltam ki.)
+- FORM.gs onFormSubmit: a fuggveny egy kommentsorba csusztatva elveszett, ezert az urlap-trigger 100%-ban hibazott (a paciens ettol meg letrejott a tick backfill reven). Javitva, elo urlap-kitoltessel meg nem tesztelve.
 - Kerdoiv valaszok megjelenitese a paciens adatlapjan ("Mutasd a valaszokat") - app 22. verzio, script 32. verzio.
 - Arva eredmeny-sorok torolve (kezeles ee5acd29), ejszakai ellenorzes lefuttatva.
 
@@ -20,8 +23,8 @@ SZABALY MAGAMNAK: uj lista/otlet elott EL KELL OLVASNI a regi chatjeinket (conve
 1. Szovegek atnezese (kovetes uzenet, kerdoiv uzenet, emlekezteto, gombok) - mind ferfi nemben.
 2. Jelszo-probalgatas elleni vedelem (hibas probalkozasok utan zarolas).
 3. Beleegyezo nyilatkozat a kerdoivben megvan (fenykep, hangfelvetel, AI); kerdes: kell-e meg adatvedelmi szoveg / megorzesi szabaly (jogasz). Hangfelvetel: a resztvevo felvehet, de irasos beleegyezes mindig legyen.
-4. Google hiba-ertesito email: a processRecordings/tick 8 percnel megakad idonkent (Google oldali; 7 nap alatt 33 futas ~14 000-bol). Javaslat: heti osszesitore allitani a Google ertesitest (a sajat watchdog ugyis jelez). Avraham valaszara var.
-5. Valodi telefon teszt: mikrofon, kamera, Gemini ertelmezi-e az appbol jovo AAC felvetelt, az uj hangfajlnev a Drive-ban, szombati/unnepi emlekezteto es kovetes futas, emlekezteto email, WhatsApp/email valasztas.
+4. Triggerek: a processRecordings KETSZER van beallitva, az egyik 'masik felhasznalo' (regi fiok?) tulajdona - ezt a tulajdonos fiokbol kell torolni (innen nem lehet). A tick percenkent fut (kb. 10 000 futas/het), emiatt a sok futas; ritkitani lehet, ha nem kell percen belul alkalmazni a diktalast.
+5. Valodi teszt (mikrofon, kamera, Gemini az AAC felvetellel, uj hangfajlnev, urlap-trigger) az ELSO IGAZI KEZELESNEL lesz - Avraham donotte (2026-12-08), kulon teszt nincs. Szombati/unnepi futas es emlekezteto email kesobb.
 6. AppSheet paritas: izom/ideg katalogus nezet (kereses) - ellenorizni, kell-e. Minden mas megvan (idopontok, javitasok, "meg nem vizsgalt" lista, felvetelek).
 7. Szines parbeszed: Gemini-tol szo szerinti idezet kerese, hogy minden talalat szines legyen.
 8. Eredmenyek kepernyo offline.
