@@ -230,6 +230,7 @@ function doPost(e) {
     // the recording run hold it for several seconds, which made the photo comparison very slow
     if (d.action === 'list') return out_(listData_());
     if (d.action === 'patients') return out_(patientsData_());
+    if (d.action === 'health') return out_(healthData_(String(d.patient_id || '')));
     if (d.action === 'prev') return out_(prevData_(String(d.treatment_id || '').trim()));
     if (d.action === 'photo') return out_(photo_(String(d.file || '')));
     // several photos in ONE call (one script start-up instead of eight parallel ones, which queue up on the server)
@@ -1403,4 +1404,19 @@ function cleanOrphanOnce() {
     }
   });
   Logger.log('deleted: ' + JSON.stringify(gone));
+}
+
+
+// the filled-in medical questionnaire of one patient (the newest row of FORM RESPONSES 1 with that identity number): question + answer pairs
+function healthData_(pid) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('FORM RESPONSES 1');
+  if (!sh || sh.getLastRow() < 2) return { ok: true, found: false };
+  var v = sh.getDataRange().getDisplayValues(), h = v[0].map(function (x) { return String(x).trim(); });
+  var ci = h.indexOf('ת.ז'), norm = function (x) { return String(x).replace(/\D/g, '').replace(/^0+/, ''); }, want = norm(pid), row = null;
+  if (ci < 0 || !want) return { ok: true, found: false };
+  for (var i = v.length - 1; i >= 1; i--) if (norm(v[i][ci]) === want) { row = v[i]; break; }
+  if (!row) return { ok: true, found: false };
+  var items = [];
+  for (var j = 0; j < h.length; j++) { var a = String(row[j]).trim(); if (h[j] && a) items.push({ q: h[j], a: a }); }
+  return { ok: true, found: true, items: items };
 }

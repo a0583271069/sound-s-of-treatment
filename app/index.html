@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '21';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '22';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -309,6 +309,36 @@ function healthCard(p) {
   return c;
 }
 
+// the answers of the filled-in medical questionnaire: loaded when the button is pressed, kept in memory only (never stored on the device)
+const healthCache = {};
+function healthAnswers(p) {
+  const c = el('div', 'card');
+  c.appendChild(el('div', 'v', 'השאלון הרפואי מולא'));
+  const box = el('div'); box.style.marginTop = '8px';
+  const b = el('button', 'btn gold', 'הצג תשובות'); b.type = 'button'; b.style.width = '100%';
+  const draw = (j) => {
+    box.textContent = '';
+    if (!j || !j.found) { box.appendChild(el('div', 'k', 'לא נמצאו תשובות לשאלון במערכת')); return; }
+    j.items.forEach((it) => {
+      const row = el('div'); row.style.cssText = 'padding:7px 0;border-top:1px solid var(--line)';
+      row.appendChild(el('div', 'k', it.q)); row.appendChild(el('div', 'v', it.a)); row.lastChild.style.marginBottom = '0';
+      box.appendChild(row);
+    });
+    const hide = el('button', 'btn ghost', 'הסתר'); hide.type = 'button'; hide.style.marginTop = '10px';
+    hide.onclick = () => { delete healthCache[p.PATIENT_ID]; box.textContent = ''; b.hidden = false; };
+    box.appendChild(hide); b.hidden = true;
+  };
+  b.onclick = async () => {
+    b.textContent = 'טוען…'; b.disabled = true;
+    try { const j = await call({ action: 'health', patient_id: p.PATIENT_ID }); if (!j.ok) throw new Error(j.error || 'err'); healthCache[p.PATIENT_ID] = j; draw(j); }
+    catch (e) { box.textContent = ''; box.appendChild(el('div', 'k', 'אין חיבור - צריך אינטרנט כדי לראות את התשובות')); }
+    b.textContent = 'הצג תשובות'; b.disabled = false;
+  };
+  c.appendChild(b); c.appendChild(box);
+  if (healthCache[p.PATIENT_ID]) draw(healthCache[p.PATIENT_ID]);
+  return c;
+}
+
 // the tablet's Back button walks back through the screens of the app (list, patient, treatment) instead of leaving it
 let lastKey = null, fromPop = false;
 function trackHistory() {
@@ -410,7 +440,7 @@ function renderPatient(main) {
   });
   main.appendChild(card);
   const ok = healthOk(p);
-  if (!ok) main.appendChild(healthCard(p));
+  main.appendChild(ok ? healthAnswers(p) : healthCard(p));
   const btns = el('div', 'btns');
   if (ok) {
     const nb = el('button', 'btn gold', '+ טיפול חדש'); nb.type = 'button';
