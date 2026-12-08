@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '22';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '23';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -265,6 +265,7 @@ async function sync(showErr) {
     if (!t || !t.ok) throw new Error((t && t.error) || 'שגיאה');
     data = { at: new Date().toISOString(), patients: rowsToObjects(p.headers || [], p.patients || []), treatments: t.treatments || [], appts: t.appts || [] };
     lsSet(DATA_KEY, JSON.stringify(data));
+    prefetchHealth();
   } catch (e) {
     if (showErr) alert('הסנכרון לא הצליח (' + (navigator.onLine ? e.message : 'אין אינטרנט') + '). הנתונים השמורים במכשיר ממשיכים לעבוד.');
   }
@@ -309,33 +310,50 @@ function healthCard(p) {
   return c;
 }
 
-// the answers of the filled-in medical questionnaire: loaded when the button is pressed, kept in memory only (never stored on the device)
-const healthCache = {};
+// the answers of the filled-in medical questionnaire: a copy is kept on this device (like the patient list), so they open without internet;
+// every time the screen opens online the copy is refreshed. Patients with an appointment in the next 7 days are copied during the sync.
+const HKEY = 'nk-health-v1';
+function healthStore() { try { return JSON.parse(localStorage.getItem(HKEY) || '{}'); } catch (e) { return {}; } }
+function healthPut(pid, j) { try { const s = healthStore(); s[pid] = { t: Date.now(), j }; localStorage.setItem(HKEY, JSON.stringify(s)); } catch (e) {} }
+async function prefetchHealth() {
+  try {
+    const store = healthStore(), t = todayStr(), l = new Date(Date.now() + 7 * 864e5), lim = l.getFullYear() + '-' + String(l.getMonth() + 1).padStart(2, '0') + '-' + String(l.getDate()).padStart(2, '0');
+    const ids = new Set(allAppts().filter((a) => a.start.slice(0, 10) >= t && a.start.slice(0, 10) <= lim).map((a) => a.pid));
+    for (const pid of ids) {
+      const p = ((data && data.patients) || []).find((x) => x.PATIENT_ID === pid);
+      if (!p || !healthOk(p)) continue;
+      const c = store[pid]; if (c && Date.now() - c.t < 12 * 36e5) continue;
+      const j = await call({ action: 'health', patient_id: pid }); if (j && j.ok && j.found) healthPut(pid, j);
+    }
+  } catch (e) {}
+}
 function healthAnswers(p) {
   const c = el('div', 'card');
   c.appendChild(el('div', 'v', 'השאלון הרפואי מולא'));
   const box = el('div'); box.style.marginTop = '8px';
   const b = el('button', 'btn gold', 'הצג תשובות'); b.type = 'button'; b.style.width = '100%';
-  const draw = (j) => {
+  const draw = (j, t) => {
     box.textContent = '';
     if (!j || !j.found) { box.appendChild(el('div', 'k', 'לא נמצאו תשובות לשאלון במערכת')); return; }
+    if (t) box.appendChild(el('div', 'k', 'עותק שמור במכשיר: ' + fmtAt(new Date(t).toISOString())));
     j.items.forEach((it) => {
       const row = el('div'); row.style.cssText = 'padding:7px 0;border-top:1px solid var(--line)';
       row.appendChild(el('div', 'k', it.q)); row.appendChild(el('div', 'v', it.a)); row.lastChild.style.marginBottom = '0';
       box.appendChild(row);
     });
     const hide = el('button', 'btn ghost', 'הסתר'); hide.type = 'button'; hide.style.marginTop = '10px';
-    hide.onclick = () => { delete healthCache[p.PATIENT_ID]; box.textContent = ''; b.hidden = false; };
+    hide.onclick = () => { box.textContent = ''; b.hidden = false; };
     box.appendChild(hide); b.hidden = true;
   };
   b.onclick = async () => {
+    const old = healthStore()[p.PATIENT_ID];
+    if (old) draw(old.j, old.t);
     b.textContent = 'טוען…'; b.disabled = true;
-    try { const j = await call({ action: 'health', patient_id: p.PATIENT_ID }); if (!j.ok) throw new Error(j.error || 'err'); healthCache[p.PATIENT_ID] = j; draw(j); }
-    catch (e) { box.textContent = ''; box.appendChild(el('div', 'k', 'אין חיבור - צריך אינטרנט כדי לראות את התשובות')); }
+    try { const j = await call({ action: 'health', patient_id: p.PATIENT_ID }); if (!j.ok) throw new Error(j.error || 'err'); if (j.found) healthPut(p.PATIENT_ID, j); draw(j, 0); }
+    catch (e) { if (!old) { box.textContent = ''; box.appendChild(el('div', 'k', 'אין חיבור, והתשובות עדיין לא נשמרו במכשיר. פתח אותן פעם אחת עם אינטרנט.')); } }
     b.textContent = 'הצג תשובות'; b.disabled = false;
   };
   c.appendChild(b); c.appendChild(box);
-  if (healthCache[p.PATIENT_ID]) draw(healthCache[p.PATIENT_ID]);
   return c;
 }
 
