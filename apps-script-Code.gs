@@ -1387,3 +1387,20 @@ function reminders() {
 }
 function installReminders() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'reminders') ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('reminders').timeBased().everyDays(1).atHour(8).create(); }
 function cleanLeftovers() { var out = [], sh = apptSheet_(), v = sh.getDataRange().getDisplayValues(); for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === 'bf1b006e') { sh.deleteRow(i + 1); out.push('appt row'); } function scanF_(f) { var fs = f.getFiles(); while (fs.hasNext()) { var x = fs.next(); if (x.getSize() <= 200) { out.push(x.getName() + ' ' + x.getSize()); x.setTrashed(true); } } var sub = f.getFolders(); while (sub.hasNext()) scanF_(sub.next()); } ['TREATMENTS_Images', 'TREATMENTS_Files_'].forEach(function (top) { var it = DriveApp.getFoldersByName(top); while (it.hasNext()) scanF_(it.next()); }); Logger.log('cleaned: ' + out.join(' | ')); }
+
+
+// one-time: removes the result rows of a treatment that no longer exists (the nightly check kept reporting them)
+function cleanOrphanOnce() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), tid = 'ee5acd29', gone = {};
+  if (keysOf_('TREATMENTS', 'Treatment_ID').indexOf(tid) >= 0) { Logger.log('the treatment exists, nothing deleted'); return; }
+  ['NEURO_RESULTS', 'MUSCLE_RESULTS'].forEach(function (n) {
+    var sh = ss.getSheetByName(n);
+    if (!sh || sh.getLastRow() < 2) return;
+    var idx = headIdx_(sh), last = sh.getLastRow();
+    var col = sh.getRange(2, idx.Treatment_ID, last - 1, 1).getValues();
+    for (var i = col.length - 1; i >= 0; i--) {
+      if (String(col[i][0]).trim() === tid) { sh.deleteRow(i + 2); gone[n] = (gone[n] || 0) + 1; }
+    }
+  });
+  Logger.log('deleted: ' + JSON.stringify(gone));
+}
