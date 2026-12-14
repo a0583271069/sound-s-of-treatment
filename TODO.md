@@ -23,7 +23,7 @@ SZABALY MAGAMNAK: uj lista/otlet elott EL KELL OLVASNI a regi chatjeinket (conve
 1. Szovegek atnezese (kovetes uzenet, kerdoiv uzenet, emlekezteto, gombok) - mind ferfi nemben.
 2. Jelszo-probalgatas elleni vedelem (hibas probalkozasok utan zarolas).
 3. Beleegyezo nyilatkozat a kerdoivben megvan (fenykep, hangfelvetel, AI); kerdes: kell-e meg adatvedelmi szoveg / megorzesi szabaly (jogasz). Hangfelvetel: a resztvevo felvehet, de irasos beleegyezes mindig legyen.
-4. Triggerek: a processRecordings KETSZER van beallitva, az egyik 'masik felhasznalo' (regi fiok?) tulajdona - ezt a tulajdonos fiokbol kell torolni (innen nem lehet). A tick percenkent fut (kb. 10 000 futas/het), emiatt a sok futas; ritkitani lehet, ha nem kell percen belul alkalmazni a diktalast.
+4. Triggerek: a duplikalt processRecordings (popovicsmate fiok) TOROLVE 2026-12-08, mar 9 trigger van, mind a0583271069 fioke. A tick percenkent fut (kb. 10 000 futas/het); ritkitani lehet, ha nem kell percen belul alkalmazni a diktalast (nem surgos).
 5. Valodi teszt (mikrofon, kamera, Gemini az AAC felvetellel, uj hangfajlnev, urlap-trigger) az ELSO IGAZI KEZELESNEL lesz - Avraham donotte (2026-12-08), kulon teszt nincs. Szombati/unnepi futas es emlekezteto email kesobb.
 6. AppSheet paritas: izom/ideg katalogus nezet (kereses) - ellenorizni, kell-e. Minden mas megvan (idopontok, javitasok, "meg nem vizsgalt" lista, felvetelek).
 7. Szines parbeszed: Gemini-tol szo szerinti idezet kerese, hogy minden talalat szines legyen.
