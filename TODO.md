@@ -54,3 +54,9 @@ Nem kell: lepesrol-lepesre felugro varazslo (helyette diktalas).
 - Izrael 13. modositas: https://www.gov.il/he/service/notice-obligation
 - Megorzes: https://www.kolzchut.org.il/he/שמירת_הרשומה_הרפואית
 - Hangfelvetel: https://www.kikar.co.il/israel-news/recording-conversations-guide
+
+
+## 2026-12-23: app v24
+- Uj kezeles kepernyon megjelenik az elozo kezeles fo problemai (piros = nem tokan, lila = tokan).
+- Betegoldalon minden kezeles alatt osszefoglalo sor (nyitott / tokan).
+- Script nem valtozott (a meglevo 'results' akciot hasznalja), cache: nk-app-v11.

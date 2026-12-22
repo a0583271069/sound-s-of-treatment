@@ -133,7 +133,7 @@ textarea.inp:focus { outline: 2px solid var(--gold); border-color: var(--gold); 
 const CFG_KEY = 'clinic-settings-v1';   // the same settings (address + password) the diktalo and photo pages already use
 const DATA_KEY = 'nk-app-data-v1';
 const LAST_KEY = 'nk-app-last-active';
-const APP_VER = '23';   // shown at the bottom: tells which version of the app this device is running
+const APP_VER = '24';   // shown at the bottom: tells which version of the app this device is running
 const QUEUE_KEY = 'nk-app-queue-v1';   // treatments saved on this device that are not in the Sheet yet
 const IDLE_MIN = 60;                    // locks after this many idle minutes
 const $ = (id) => document.getElementById(id);
@@ -483,13 +483,17 @@ function renderPatient(main) {
   const pend = getQ().filter((x) => !x.kind && x.patient_id === p.PATIENT_ID && !ts.some((t) => t.Treatment_ID === x.id));
   pend.slice().reverse().forEach((x) => { const r = el('div', 'tr'); r.appendChild(el('b', null, 'טיפול חדש')); r.appendChild(el('span', 'pend', 'ממתין לשליחה')); box.appendChild(r); });
   if (!ts.length && !pend.length) box.appendChild(el('div', 'empty', 'אין טיפולים'));
+  const sums = [];
   ts.forEach((t) => {
     const r = el('button', 'trb'); r.type = 'button';
     r.appendChild(el('b', null, 'טיפול ' + t.TREATMENT_NUMBER)); r.appendChild(el('span', null, shortDate(t.DATE))); r.appendChild(el('span', 'arrow', '‹'));
     r.onclick = () => { view = { page: 'treatmentview', id: p.PATIENT_ID, tid: t.Treatment_ID, q: view.q }; render(); scrollTo(0, 0); };
     box.appendChild(r);
+    const sl = el('div', 'k', summLine(SUMM[t.Treatment_ID])); sl.style.padding = '0 4px 8px'; sl.style.borderBottom = '1px solid var(--line)'; sl.hidden = !sl.textContent; box.appendChild(sl);
+    sums.push([t.Treatment_ID, sl]);
   });
   main.appendChild(box);
+  (async () => { for (const [id, sl] of sums.slice(0, 6)) { const a = await loadSumm(id); if (!sl.isConnected) return; sl.textContent = summLine(a); sl.hidden = !sl.textContent; } })();
 }
 
 // send the questionnaire to someone who is not in the app yet: only a phone or an email is needed; the answers create the patient
@@ -607,6 +611,32 @@ function renderTreatmentView(main) {
     btns.appendChild(sp);
   }
   main.appendChild(btns); main.appendChild(grid);
+}
+
+// ---------- summary of the bad findings of one treatment (what did not work, fixed or not): patient page + start of a new treatment ----------
+let SUMM = {}; try { SUMM = JSON.parse(localStorage.getItem('nk_summ') || '{}') || {}; } catch (e) { SUMM = {}; }
+function summarizeRes(j) {
+  const out = [];
+  (j.muscles || []).concat(j.nerves || []).forEach((it) => ['right', 'left'].forEach((sd) => {
+    const r = sd === 'right', res = r ? it.rr : it.rl, fix = r ? it.fr : it.fl, how = r ? it.hr : it.hl;
+    if (res === 'לא עובד') out.push({ n: it.he || ('עצב ' + it.k), sd: r ? 'ימין' : 'שמאל', f: fix === 'תוקן' ? 1 : 0, h: how || '' });
+  }));
+  return out;
+}
+async function loadSumm(tid) {
+  if (!tid) return null;
+  if (!navigator.onLine) return SUMM[tid] || null;
+  try {
+    const j = await call({ action: 'results', id: tid });
+    if (j && j.ok) { SUMM[tid] = summarizeRes(j); try { localStorage.setItem('nk_summ', JSON.stringify(SUMM)); } catch (e) { /* full */ } }
+  } catch (e) { /* offline: the cached one stays */ }
+  return SUMM[tid] || null;
+}
+function summLine(a) {
+  if (!a) return '';
+  if (!a.length) return 'לא נמצאו בעיות';
+  const open = a.filter((x) => !x.f), fx = a.filter((x) => x.f);
+  return [open.length ? 'פתוחות: ' + open.slice(0, 3).map((x) => x.n + ' ' + x.sd).join(', ') + (open.length > 3 ? ' ועוד ' + (open.length - 3) : '') : '', fx.length ? 'תוקנו: ' + fx.length : ''].filter(Boolean).join(' · ');
 }
 
 // ---------- results of a treatment: every muscle and nerve, right and left, with the pop-up of what was not marked ----------
@@ -1010,6 +1040,15 @@ function renderTreatment(main) {
   form.appendChild(el('div', 'k', 'תאריך'));
   form.appendChild(el('div', 'v', ex ? shortDate(ex.DATE) : at.toLocaleDateString('he-IL') + ' ' + at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
   if (prevNote) { const q = el('div', 'quote'); q.appendChild(el('div', 'k', 'שורת סיום מהטיפול הקודם')); q.appendChild(el('div', 'v', prevNote)); form.appendChild(q); }
+  if (prevT && !ex) {   // the main problems of the previous treatment: still open (red) and fixed (purple)
+    const pq = el('div', 'quote'); pq.hidden = true; pq.appendChild(el('div', 'k', 'הבעיות העיקריות מהטיפול הקודם')); const pl = el('div'); pq.appendChild(pl); form.appendChild(pq);
+    const draw = (a) => {
+      pl.textContent = ''; if (!a || !a.length) { pq.hidden = true; return; }
+      a.slice().sort((x, y) => x.f - y.f).forEach((x) => { const row = el('div', x.f ? 'hp' : 'hr', (x.f ? '● תוקן: ' : '● לא תוקן: ') + x.n + ' ' + x.sd + (x.h ? ' · ' + x.h : '')); row.style.fontWeight = '400'; pl.appendChild(row); });
+      pq.hidden = false;
+    };
+    draw(SUMM[prevT.Treatment_ID]); loadSumm(prevT.Treatment_ID).then((a) => { if (pq.isConnected) draw(a); });
+  }
   let pain = '';
   let t1 = null;
   {   // first treatment: the complaint he came with; from the second on: what changed since the last treatment and how he felt after it
