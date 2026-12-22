@@ -35,6 +35,16 @@ SZABALY MAGAMNAK: uj lista/otlet elott EL KELL OLVASNI a regi chatjeinket (conve
 13. Klinikai otletek (csak ha Avraham kerte): fejlodes grafikon, elozo kezeles gyors nezete, ujratesztelesi lista, paciens osszefoglalo/hazi feladat, fajdalom-skala.
 14. Mentes visszaallitasi proba, adatexport/torles paciens kerelmere.
 
+## Gemini-chat atnezve (2026-12-22, "Tervezes - rehab app", 2026-10-14, 144 fordulo)
+Az eredeti 10 pontbol az appban MEGVAN: uj/meglevo paciens, paciens mappa a Drive-on, egeszsegugyi kerdoiv gating, 4 irany foto (F/B/R/L), kotelezo az 1. es minden 5. kezelesnel, szinek (zold/piros/lila), "tokan / nem tokan", kezeles lezaras (szoros sor), WhatsApp/mail kerdoiv kuldes, kerdoiv hozzaadas-nelkuli szemelyes link.
+HIANYZIK / ellenorizni:
+1. Uj kezelesnel a paciens FO PROBLEMAI (10. pont): a script 'prev' akcioja megvan (az elozo kezeles piros, nem javitott elemei), de a PWA nem hivja; csak a "szoruos sor" latszik. A paciens oldalon sincs osszefoglalo, csak szam + datum.
+2. Izom/ideg adatlap felugro (7. pont): kep, beidegzes, eredes-tapadas, amikor valami piros. Az adat nincs ellenorizve (Excel), a Schooler kepekhez engedely kell.
+3. Teszt-kepek a neuro vizsgalatnal (6. pont): ugyanaz a kerdes (kep-forras).
+4. Kezeles-soronkenti osszefoglalo a paciens oldalon (9. pont: mi nem mukodott / tokan / feloldva).
+5. Kerdoiv masolat emailben a paciensnek ("Send respondents a copy") es "valasz szerkesztese" - a Form beallitasaiban kell ellenorizni.
+Nem kell: lepesrol-lepesre felugro varazslo (helyette diktalas).
+
 ## Anatomy Trains (PDF alapjan) - csak ha Avraham dont
 - A tartalom mar megvan (9 vonal: SFL, SBL, LL, DFL, SL + 4 kar-vonal; heber nevek, tesztek, indikator izmok, allomasok). Nem keszitunk uj, 12 vonalas valtozatot.
 - Ha mehet: vonal-nezet az eredmenyek kepernyon (az izom-eredmenyek vonalankent szinezve), a kovetkezo tesztelendo allomas kiemelese. Heber vonal-nevek a PDF-bol.
