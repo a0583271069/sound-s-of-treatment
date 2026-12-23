@@ -75,3 +75,10 @@ Nem kell: lepesrol-lepesre felugro varazslo (helyette diktalas).
 - Adat: elso feltoltes a MTRSM_muscles_52_merged.xlsx (eredes, tapadas, beidegzes, NV/NL, szerv) - ellenorizetlen. Kepek: Z-Anatomy (CC BY-SA) / BodyParts3D (CC BY 4.0), vagy sajat. A M.T.R.S.M. PDF tanari anyag, csak szemelyes hasznalatra (Avraham jegyzete).
 - Tervezesi elv: az adatstruktura legyen modszersemleges (lepes / elem / kartya tablak), hogy kesobb mas modszerre (pl. oszteopatia) is raepitheto legyen. Kereskedelmi valtozat: nem a kozeljovoben.
 - Sorrend: 1) kivetitett kezelesi lap kezi bevitellel, 2) hang ra.
+
+## Piackutatas: van-e hasonlo (2026-12-23, ~25 kereses)
+- Legkozelebbi TARTALOMBAN: Touch For Health - Animated (iPad, 30 USD): 42 teszt 3D-ben, izomkep + eredes/tapadas, korrekciok megjelenitese; bevitel urlap/koppintas, NINCS hang, NINCS paciens-nyilvantartas, nincs kulso kijelzo emlitve. PKP "Kinesiology" app: NL/NV pont-tablak belso vasarlassal (referencia).
+- Legkozelebbi MUKODESBEN: fogaszati voice perio charting (Dentrix Ascend, Planet DDS, CareStack, Overjet, DentScribe, PerioVoice Pro): hang -> kitoltott vizsgalati lap kezek nelkul, elo uzemben, hangos javitassal. Nincs kartya/protokoll-vezetes.
+- Kiropraktikus/oszteopata/fizio/masszazs AI scribe-ok (ChiroTouch Rheo, ChiroUp, Pabau, Heidi, PatientNotes...): jegyzetet irnak, nem vezetik elo a vizsgalatot; Mayo: nem ertik a szobeli parancsot.
+- Nem talaltam olyat, ami hang + lepesvezetes + azonnali kartya + nagy kijelzo egyutt. Vak foltok: szabadalom, Google Play, nemet/magyar piac, zart (kurzus-) szoftverek.
+- Labpedal tartalek: bluetooth page-turner pedal (pl. PageFlip Firefly ~100 USD), billentyut kuld; hazi ESP32 valtozat ~6 USD. Csak ha a hang kihagy.
