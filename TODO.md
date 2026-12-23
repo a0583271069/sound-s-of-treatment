@@ -60,3 +60,9 @@ Nem kell: lepesrol-lepesre felugro varazslo (helyette diktalas).
 - Uj kezeles kepernyon megjelenik az elozo kezeles fo problemai (piros = nem tokan, lila = tokan).
 - Betegoldalon minden kezeles alatt osszefoglalo sor (nyitott / tokan).
 - Script nem valtozott (a meglevo 'results' akciot hasznalja), cache: nk-app-v11.
+
+## Kivetitos elkepzeles (Avraham, 2026-12-23) - MEG NEM DONTOTT
+- Tablet/laptop kivetitore, az app kezeles alatt folyamatosan latszik. Ha mondja, mi nem jo: azonnal felugro ablak kep + izom eredes/tapadas + beidegzes + neurovaszkularis es neurolimfas pontok (+ szerv), kesobb anatomiai vonatok.
+- Cel: ne kelljen "pillanat, megnezem". Hatrany: kezeles alatt online kell (Petah Tikva otthon nincs net).
+- Elofeltetel: ellenorzott izom-adatok (eredes, tapadas, beidegzes, NV/NL pontok) + kepek engedellyel. Gemini-tablak nincsenek klinikailag ellenorizve.
+- Javasolt lepcsok: 1) MUSCLE_INFO tabla + kartya az appban (offline cache), 2) nagy kijelzo mod, 3) hang/valos ideju (csak ha kell).
