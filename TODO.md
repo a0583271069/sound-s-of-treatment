@@ -66,3 +66,12 @@ Nem kell: lepesrol-lepesre felugro varazslo (helyette diktalas).
 - Cel: ne kelljen "pillanat, megnezem". Hatrany: kezeles alatt online kell (Petah Tikva otthon nincs net).
 - Elofeltetel: ellenorzott izom-adatok (eredes, tapadas, beidegzes, NV/NL pontok) + kepek engedellyel. Gemini-tablak nincsenek klinikailag ellenorizve.
 - Javasolt lepcsok: 1) MUSCLE_INFO tabla + kartya az appban (offline cache), 2) nagy kijelzo mod, 3) hang/valos ideju (csak ha kell).
+
+## Kivetitos elkepzeles - kutatas eredmenye (2026-12-23)
+- Hang: Chrome beepitett felismero Androidon folyamatos modban nem megbizhato, es nem kaphat kozos hangfolyamot (felvetel + felismeres egyszerre gond). Gemini streaming (gemini-3.5-transcribe-live, AI Studio dokumentacio): elo, heber, sajat szolista (max 1000, jo ~100), 10 perces munkamenet, elo modban nincs beszelo-szetvalasztas, ar nem hivatalos forras szerint ~0.009 USD/perc. Mostani elemzo: gemini-4-carbon (AI Studio kulcs), egesz felvetel utan.
+- Dontes tesztel: ugyanazt a mintafelvetelt a mostani modellel rovid darabokban ES a streaminggel lefuttatni, osszevetni. Nem elore dontunk.
+- Kulcs nem kerulhet az oldalba: rovid eletu token kell (ellenorizni).
+- Kijelzo: P30T-nek nincs ismert video-kimenete -> laptop+HDMI vagy vezetek nelkuli kivetites. Tablet kepernyoido (30 perc) < kezeles.
+- Adat: elso feltoltes a MTRSM_muscles_52_merged.xlsx (eredes, tapadas, beidegzes, NV/NL, szerv) - ellenorizetlen. Kepek: Z-Anatomy (CC BY-SA) / BodyParts3D (CC BY 4.0), vagy sajat. A M.T.R.S.M. PDF tanari anyag, csak szemelyes hasznalatra (Avraham jegyzete).
+- Tervezesi elv: az adatstruktura legyen modszersemleges (lepes / elem / kartya tablak), hogy kesobb mas modszerre (pl. oszteopatia) is raepitheto legyen. Kereskedelmi valtozat: nem a kozeljovoben.
+- Sorrend: 1) kivetitett kezelesi lap kezi bevitellel, 2) hang ra.
